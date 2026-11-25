@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import AiCreditBadge from '@/components/layout/AiCreditBadge.vue'
 import { fetchPrice } from '@/api/shop'
+import { fetchActivePromotion, type ActivePromotion } from '@/api/promotions'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -43,6 +44,11 @@ const STANDARD_WIDTH_CM = 267
 const STANDARD_HEIGHT_CM = 150
 /** Resolved from the pricing API on mount — matches the calculator exactly. */
 const fromPrice = ref<number | null>(null)
+/** BANNERSH-318: undiscounted "from price" while a sitewide promotion runs. */
+const fromPriceOriginal = ref<number | null>(null)
+
+/* ── Sitewide promotion (BANNERSH-318) ──────────────────────── */
+const promotion = ref<ActivePromotion | null>(null)
 
 onMounted(() => {
   campaignDismissed.value = sessionStorage.getItem(SESSION_KEY) === '1'
@@ -50,8 +56,15 @@ onMounted(() => {
 
   // BANNERSH-256: fetch the "from price" for the standard 267×150 cm banner
   fetchPrice(STANDARD_WIDTH_CM, STANDARD_HEIGHT_CM)
-    .then(r => { fromPrice.value = Math.round(r.priceNok) })
+    .then(r => {
+      fromPrice.value = Math.round(r.priceNok)
+      fromPriceOriginal.value = r.originalPriceNok ? Math.round(r.originalPriceNok) : null
+    })
     .catch(() => { /* leave null — UI gracefully hides the price */ })
+
+  fetchActivePromotion()
+    .then(p => { promotion.value = p })
+    .catch(() => { /* no promo strip */ })
 })
 
 onUnmounted(() => {
@@ -224,9 +237,18 @@ async function handleLogout() {
       </div>
     </header>
 
+    <!-- ══════════════ PROMOTION STRIP (BANNERSH-318) ════════ -->
+    <div v-if="promotion" class="promo-strip" role="region" aria-label="Kampanje">
+      <div class="wrap" style="display:flex;align-items:center;justify-content:center;gap:10px 16px;flex-wrap:wrap;text-align:center;padding-top:0;padding-bottom:0">
+        <span class="promo-badge">−{{ promotion.discountPercent }}%</span>
+        <strong class="promo-title">{{ promotion.title }}</strong>
+        <span class="promo-text">{{ promotion.text }}</span>
+      </div>
+    </div>
+
     <!-- ══════════════ CAMPAIGN STRIP (guests only) ══════════ -->
     <div
-      v-if="!auth.isLoggedIn && !campaignDismissed"
+      v-if="!auth.isLoggedIn && !campaignDismissed && !promotion"
       class="campaign-strip"
     >
       <div class="wrap" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-top:0;padding-bottom:0">
@@ -266,7 +288,8 @@ async function handleLogout() {
         <div>
           <span style="display:inline-flex;align-items:center;gap:9px;font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent-2);background:rgba(255,106,61,.1);border:1px solid rgba(255,106,61,.25);border-radius:999px;padding:7px 14px;margin-bottom:22px">
             <span style="width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(255,106,61,.2)"></span>
-            Norsk trykkeri · Levering i hele Norge
+            <template v-if="promotion">{{ promotion.title }}</template>
+            <template v-else>Norsk trykkeri · Levering i hele Norge</template>
           </span>
           <h1 class="display" style="font-size:clamp(40px,5.4vw,68px);margin-bottom:20px">
             Bannere for de <em style="color:var(--accent);font-style:normal;white-space:nowrap">store øyeblikkene</em> i livet.
@@ -346,7 +369,7 @@ async function handleLogout() {
             <div class="cat-body">
               <div>
                 <h3 class="display" style="font-size:21px;letter-spacing:-.01em;color:var(--text)">{{ cat.name }}</h3>
-                <div style="font-size:13px;color:var(--faint);margin-top:3px">fra <b style="color:var(--text);font-weight:600">{{ fromPrice !== null ? fromPrice + ' kr' : '…' }}</b></div>
+                <div style="font-size:13px;color:var(--faint);margin-top:3px">fra <s v-if="fromPriceOriginal !== null" style="margin-right:4px">{{ fromPriceOriginal }} kr</s><b style="color:var(--text);font-weight:600">{{ fromPrice !== null ? fromPrice + ' kr' : '…' }}</b></div>
               </div>
               <span class="cat-arrow">→</span>
             </div>
@@ -402,6 +425,7 @@ async function handleLogout() {
             </div>
             <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:4px">
               <span style="font-size:14px;color:var(--faint)">fra</span>
+              <s v-if="fromPriceOriginal !== null" style="font-size:20px;color:var(--faint);white-space:nowrap">{{ fromPriceOriginal }} kr</s>
               <span class="display" style="font-weight:800;font-size:40px;color:var(--text);white-space:nowrap">
                 <template v-if="fromPrice !== null">{{ fromPrice }} <span style="font-size:22px;color:var(--muted);font-weight:600">kr</span></template>
                 <span v-else style="font-size:24px;color:var(--muted)">…</span>
@@ -577,6 +601,24 @@ async function handleLogout() {
 .foot-link:hover { color: var(--text) !important; }
 
 /* ── Campaign strip ─────────────────────────────────────────── */
+/* Sitewide promotion strip (BANNERSH-318) */
+.promo-strip {
+  background: linear-gradient(90deg, rgba(255,106,61,.22) 0%, rgba(197,65,122,.18) 100%);
+  border-bottom: 1px solid rgba(255,106,61,.4);
+  padding: 11px 0;
+  font-size: 14.5px;
+}
+.promo-badge {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 13px;
+}
+.promo-title { color: var(--text); font-weight: 700; }
+.promo-text { color: var(--muted); }
+
 .campaign-strip {
   background: linear-gradient(90deg, rgba(231,185,78,.14) 0%, rgba(231,185,78,.08) 100%);
   border-bottom: 1px solid rgba(231,185,78,.35);

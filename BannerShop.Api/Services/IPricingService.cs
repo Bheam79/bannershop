@@ -14,7 +14,14 @@ public interface IPricingService
     /// <see cref="BannerSize.PricingMultiplier"/>; the actual dimensions come from
     /// the caller (no more <c>IsCustomWidth/IsCustomHeight</c> branches).
     /// </summary>
+    /// <remarks>BANNERSH-318: includes the active sitewide promotion discount, if any.</remarks>
     Task<decimal> CalculatePriceAsync(BannerSize rule, int widthCm, int heightCm);
+
+    /// <summary>
+    /// Same as <see cref="CalculatePriceAsync"/> but ignores any active promotion —
+    /// the undiscounted list price, used by the admin size catalogue.
+    /// </summary>
+    Task<decimal> CalculateListPriceAsync(BannerSize rule, int widthCm, int heightCm);
 
     /// <summary>
     /// Finds the cheapest matching pricing rule for the given banner dimensions
@@ -40,8 +47,12 @@ public interface IPricingService
     Task<IReadOnlyList<ItemPriceResult>> CalculateItemPricingAsync(IReadOnlyList<ItemPricingInput> items, CancellationToken ct = default);
 }
 
-/// <summary>Result of <see cref="IPricingService.FindCheapestAsync"/> — the winning rule + its computed price.</summary>
-public sealed record PriceMatch(BannerSize Rule, decimal PriceNok);
+/// <summary>
+/// Result of <see cref="IPricingService.FindCheapestAsync"/> — the winning rule + its computed price.
+/// BANNERSH-318: when a sitewide promotion is active <see cref="PriceNok"/> is discounted and
+/// <see cref="ListPriceNok"/> holds the undiscounted price (null when no promotion applies).
+/// </summary>
+public sealed record PriceMatch(BannerSize Rule, decimal PriceNok, decimal? ListPriceNok = null, decimal DiscountPercent = 0m);
 
 /// <summary>One line's inputs for <see cref="IPricingService.CalculateItemPricingAsync"/>.</summary>
 public sealed record ItemPricingInput(BannerSize Rule, int WidthCm, int HeightCm, EyeletOption EyeletOption);

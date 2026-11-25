@@ -38,7 +38,7 @@ public class AdminSizesController : ControllerBase
             // column — gives a quick sanity check of the formula output.
             var sampleWidth  = s.MinWidthCm  > 0 ? s.MinWidthCm  : 1;
             var sampleHeight = s.MinHeightCm > 0 ? s.MinHeightCm : 1;
-            var price = await _pricing.CalculatePriceAsync(s, sampleWidth, sampleHeight);
+            var price = await _pricing.CalculateListPriceAsync(s, sampleWidth, sampleHeight);
             result.Add(ToDto(s, price));
         }
         return Ok(result);
@@ -69,7 +69,7 @@ public class AdminSizesController : ControllerBase
         await _db.SaveChangesAsync();
 
         await _db.Entry(s).Reference(x => x.Material).LoadAsync();
-        var price = await _pricing.CalculatePriceAsync(s,
+        var price = await _pricing.CalculateListPriceAsync(s,
             s.MinWidthCm > 0 ? s.MinWidthCm : 1,
             s.MinHeightCm > 0 ? s.MinHeightCm : 1);
         return CreatedAtAction(nameof(GetAll), new { }, ToDto(s, price));
@@ -101,7 +101,7 @@ public class AdminSizesController : ControllerBase
         if (s.Material.Id != req.MaterialId)
             await _db.Entry(s).Reference(x => x.Material).LoadAsync();
 
-        var price = await _pricing.CalculatePriceAsync(s,
+        var price = await _pricing.CalculateListPriceAsync(s,
             s.MinWidthCm > 0 ? s.MinWidthCm : 1,
             s.MinHeightCm > 0 ? s.MinHeightCm : 1);
         return Ok(ToDto(s, price));

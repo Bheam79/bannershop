@@ -184,6 +184,14 @@ onMounted(async () => {
         <p class="text-sm text-gray-400 mt-1">Juster prisparametere</p>
       </RouterLink>
       <RouterLink
+        to="/admin/promotions"
+        class="block bg-gray-800 rounded-xl border border-gray-700 p-6 hover:border-blue-500 hover:bg-gray-700 transition"
+      >
+        <div class="text-3xl mb-3">🏷️</div>
+        <h2 class="font-semibold text-gray-100">Kampanjer</h2>
+        <p class="text-sm text-gray-400 mt-1">Rabatt på alle bannere i en periode</p>
+      </RouterLink>
+      <RouterLink
         to="/admin/users"
         class="block bg-gray-800 rounded-xl border border-gray-700 p-6 hover:border-blue-500 hover:bg-gray-700 transition"
       >

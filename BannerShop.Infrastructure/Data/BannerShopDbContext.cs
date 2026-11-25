@@ -26,6 +26,7 @@ public class BannerShopDbContext : DbContext
     public DbSet<AiCreditTransaction> AiCreditTransactions => Set<AiCreditTransaction>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<PageView> PageViews => Set<PageView>();
+    public DbSet<Promotion> Promotions => Set<Promotion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

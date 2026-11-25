@@ -83,7 +83,9 @@ public class SizesController : ControllerBase
             HeightCm = heightCm,
             MaterialId = match.Rule.MaterialId,
             // Round to 2 decimal places — consistent with ResolveBannerProductionCostAsync.
-            PriceNok = decimal.Round(match.PriceNok, 2)
+            PriceNok = decimal.Round(match.PriceNok, 2),
+            OriginalPriceNok = match.ListPriceNok is decimal list ? decimal.Round(list, 2) : null,
+            DiscountPercent = match.DiscountPercent
         });
     }
 

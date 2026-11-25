@@ -28,6 +28,10 @@ interface PriceResponseDto {
   heightCm: number
   materialId: number
   priceNok: number
+  /** BANNERSH-318: undiscounted price while a sitewide promotion is active, else null. */
+  originalPriceNok?: number | null
+  /** BANNERSH-318: active promotion discount % (0 when none). */
+  discountPercent?: number
 }
 
 /**

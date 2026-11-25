@@ -1,3 +1,4 @@
+using BannerShop.Api.Services.Promotions;
 using BannerShop.Core.Entities;
 using BannerShop.Core.Enums;
 using BannerShop.Core.Helpers;
@@ -9,8 +10,20 @@ namespace BannerShop.Api.Services;
 public class PricingService : IPricingService
 {
     private readonly BannerShopDbContext _db;
+    private readonly TimeProvider _time;
 
-    public PricingService(BannerShopDbContext db) => _db = db;
+    public PricingService(BannerShopDbContext db, TimeProvider? time = null)
+    {
+        _db = db;
+        _time = time ?? TimeProvider.System;
+    }
+
+    /// <summary>BANNERSH-318: discount % of the sitewide promotion active right now (0 when none).</summary>
+    private async Task<decimal> ActiveDiscountPercentAsync(CancellationToken ct = default)
+    {
+        var promo = await PromotionPricing.GetActiveAsync(_db, _time.GetUtcNow().UtcDateTime, ct);
+        return promo?.DiscountPercent ?? 0m;
+    }
 
     /// <inheritdoc />
     /// <remarks>
@@ -21,6 +34,13 @@ public class PricingService : IPricingService
     /// formula entirely (used for printed standard sizes).
     /// </remarks>
     public async Task<decimal> CalculatePriceAsync(BannerSize rule, int widthCm, int heightCm)
+    {
+        var listPrice = await CalculateListPriceAsync(rule, widthCm, heightCm);
+        return PromotionPricing.Apply(listPrice, await ActiveDiscountPercentAsync());
+    }
+
+    /// <inheritdoc />
+    public async Task<decimal> CalculateListPriceAsync(BannerSize rule, int widthCm, int heightCm)
     {
         if (rule.FixedPrice.HasValue)
             return rule.FixedPrice.Value;
@@ -84,6 +104,12 @@ public class PricingService : IPricingService
             if (best is null || price < best.PriceNok)
                 best = new PriceMatch(r, price);
         }
+
+        // BANNERSH-318: a sitewide promotion discounts every rule by the same %,
+        // so the cheapest rule is unchanged — apply it to the winner only.
+        var discount = await ActiveDiscountPercentAsync(ct);
+        if (best is not null && discount > 0)
+            best = new PriceMatch(best.Rule, PromotionPricing.Apply(best.PriceNok, discount), best.PriceNok, discount);
         return best;
     }
 
@@ -123,11 +149,14 @@ public class PricingService : IPricingService
             .AsNoTracking()
             .ToDictionaryAsync(x => x.Key, x => x.Value, ct);
         var pricePerEyelet = pricingParams.GetValueOrDefault("eyelet_price_nok", 0m);
+        // BANNERSH-318: sitewide promotion applies to the banner price only (not eyelets).
+        var discount = await ActiveDiscountPercentAsync(ct);
 
         var results = new List<ItemPriceResult>(items.Count);
         foreach (var item in items)
         {
-            var unitPrice = CalculatePrice(item.Rule, item.WidthCm, item.HeightCm, pricingParams);
+            var unitPrice = PromotionPricing.Apply(
+                CalculatePrice(item.Rule, item.WidthCm, item.HeightCm, pricingParams), discount);
 
             var eyeletFee = 0m;
             var eyeletCount = 0;

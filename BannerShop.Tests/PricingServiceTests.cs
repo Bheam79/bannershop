@@ -376,4 +376,82 @@ public class PricingServiceTests
 
         results[0].UnitPriceNok.Should().Be(699m);
     }
+    // ── Sitewide promotion (BANNERSH-318) ───────────────────────────────────
+
+    private static void AddPromotion(BannerShop.Infrastructure.Data.BannerShopDbContext db,
+        decimal pct, bool enabled = true, int startOffsetHours = -1, int endOffsetHours = 24)
+    {
+        var now = DateTime.UtcNow;
+        db.Promotions.Add(new Promotion
+        {
+            Name = $"Promo {pct}",
+            Title = "Title",
+            Text = "Text",
+            DiscountPercent = pct,
+            IsEnabled = enabled,
+            StartsAtUtc = now.AddHours(startOffsetHours),
+            EndsAtUtc = now.AddHours(endOffsetHours),
+        });
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task CalculatePrice_ActivePromotion_DiscountsBannerPrice()
+    {
+        var (service, db) = CreateSeeded();
+        AddPromotion(db, 20m);
+        var rule = DbHelper.MakeSizeRule(1, DbHelper.MakeMaterial(), 1, 500, 1, 500, pricingHeight: 150, fixedPrice: 699m);
+
+        (await service.CalculatePriceAsync(rule, 300, 150)).Should().Be(559.20m);
+        (await service.CalculateListPriceAsync(rule, 300, 150)).Should().Be(699m, "admin list price ignores promotions");
+    }
+
+    [Theory]
+    [InlineData(false, -1, 24)]  // disabled
+    [InlineData(true, 1, 24)]    // not started yet
+    [InlineData(true, -48, -1)]  // already ended
+    public async Task CalculatePrice_InactivePromotion_LeavesPriceUnchanged(bool enabled, int startOffset, int endOffset)
+    {
+        var (service, db) = CreateSeeded();
+        AddPromotion(db, 20m, enabled, startOffset, endOffset);
+        var rule = DbHelper.MakeSizeRule(1, DbHelper.MakeMaterial(), 1, 500, 1, 500, pricingHeight: 150, fixedPrice: 699m);
+
+        (await service.CalculatePriceAsync(rule, 300, 150)).Should().Be(699m);
+    }
+
+    [Fact]
+    public async Task FindCheapest_ActivePromotion_ReturnsDiscountedAndListPrice()
+    {
+        var (service, db) = CreateSeeded();
+        AddPromotion(db, 10m);
+        AddPromotion(db, 20m); // overlapping promotions: the largest discount wins
+        var mat = DbHelper.MakeMaterial();
+        db.Materials.Add(mat);
+        db.BannerSizes.Add(DbHelper.MakeSizeRule(11, mat, 1, 500, 1, 500, pricingHeight: 150, fixedPrice: 500m));
+        db.SaveChanges();
+
+        var match = await service.FindCheapestAsync(300, 150, mat.Id);
+
+        match!.PriceNok.Should().Be(400m);
+        match.ListPriceNok.Should().Be(500m);
+        match.DiscountPercent.Should().Be(20m);
+    }
+
+    [Fact]
+    public async Task CalculateItemPricing_ActivePromotion_DiscountsUnitPriceButNotEyelets()
+    {
+        var (service, db) = CreateSeeded();
+        db.PricingParameters.Single(p => p.Key == "eyelet_price_nok").Value = 10m;
+        db.SaveChanges();
+        AddPromotion(db, 20m);
+        var rule = DbHelper.MakeSizeRule(1, DbHelper.MakeMaterial(), 1, 500, 1, 500, pricingHeight: 150, fixedPrice: 500m);
+
+        var results = await service.CalculateItemPricingAsync(new[]
+        {
+            new ItemPricingInput(rule, 300, 150, EyeletOption.FourCorners)
+        });
+
+        results[0].UnitPriceNok.Should().Be(400m);
+        results[0].EyeletFeeNok.Should().Be(40m);
+    }
 }
