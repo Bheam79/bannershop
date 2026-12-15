@@ -27,6 +27,8 @@ public class BannerShopDbContext : DbContext
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<PageView> PageViews => Set<PageView>();
     public DbSet<Promotion> Promotions => Set<Promotion>();
+    public DbSet<HomepageExample> HomepageExamples => Set<HomepageExample>();
+    public DbSet<HomepageShowcase> HomepageShowcases => Set<HomepageShowcase>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

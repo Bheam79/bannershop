@@ -82,7 +82,7 @@ function openPhotoPicker() {
   </div>
 
   <div class="bb-panel" style="display:grid;gap:20px">
-    <div>
+    <div v-if="selectedTemplate?.requiresPersonName !== false">
       <label for="personName" class="field-label">Navn <span style="color:var(--accent)">*</span></label>
       <input
         id="personName"
@@ -135,11 +135,8 @@ function openPhotoPicker() {
       />
     </div>
 
-    <!-- Portrait photo upload (moved here from step 1) -->
-    <!-- BANNERSH-189: in manual mode the photo is REQUIRED (designer needs the
-         reference); in AI mode it's optional (only the person-centred templates
-         use it, and the AI degrades gracefully without it). -->
-    <div>
+    <!-- Manual mode requires a reference photo only when the banner is personal. -->
+    <div v-if="selectedTemplate?.requiresPersonName !== false">
       <div class="field-label" style="margin-bottom:4px">
         Portrettfoto
         <span v-if="isManual" style="color:var(--accent)">*</span>

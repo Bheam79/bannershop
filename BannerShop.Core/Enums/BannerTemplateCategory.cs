@@ -28,6 +28,10 @@ public enum BannerTemplateCategory
 /// </summary>
 public static class BannerTemplateCategoryExtensions
 {
+    /// <summary>Seasonal celebrations use only the requested banner text, not a celebrant's name.</summary>
+    public static bool RequiresPersonName(this BannerTemplateCategory category) =>
+        category is not (BannerTemplateCategory.Christmas or BannerTemplateCategory.NewYear);
+
     /// <summary>
     /// True for celebrations that revolve around a single person (or couple)
     /// and therefore benefit from an uploaded portrait + gpt-image-2 edit merge.

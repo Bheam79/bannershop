@@ -7,12 +7,13 @@ const auth = useAuthStore()
 
 <template>
   <nav class="bg-gray-900 text-white">
-    <div class="max-w-7xl mx-auto px-4 h-14 flex items-center gap-6">
+    <div class="max-w-7xl mx-auto px-4 min-h-14 py-2 flex flex-wrap items-center gap-x-6 gap-y-2">
       <RouterLink to="/admin" class="font-bold text-yellow-400">⚙️ Admin</RouterLink>
       <RouterLink to="/admin/orders" class="text-gray-300 hover:text-white text-sm">Ordrer</RouterLink>
       <RouterLink to="/admin/sizes" class="text-gray-300 hover:text-white text-sm">Størrelser</RouterLink>
       <RouterLink to="/admin/materials" class="text-gray-300 hover:text-white text-sm">Materialer</RouterLink>
       <RouterLink to="/admin/pricing" class="text-gray-300 hover:text-white text-sm">Prissetting</RouterLink>
+      <RouterLink to="/admin/homepage" class="text-gray-300 hover:text-white text-sm">Forside</RouterLink>
       <RouterLink to="/admin/promotions" class="text-gray-300 hover:text-white text-sm">Kampanjer</RouterLink>
       <RouterLink to="/admin/traffic" class="text-gray-300 hover:text-white text-sm">📊 Trafikk</RouterLink>
       <div class="ml-auto flex items-center gap-4">

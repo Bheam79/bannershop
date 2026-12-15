@@ -148,6 +148,12 @@ const router = createRouter({
       meta: { requiresAdmin: true },
     },
     {
+      path: '/admin/homepage',
+      name: 'admin-homepage',
+      component: () => import('@/views/admin/HomepageView.vue'),
+      meta: { requiresAdmin: true },
+    },
+    {
       path: '/admin/promotions',
       name: 'admin-promotions',
       component: () => import('@/views/admin/PromotionsView.vue'),

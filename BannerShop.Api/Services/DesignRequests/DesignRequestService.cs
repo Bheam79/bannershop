@@ -67,6 +67,9 @@ public sealed class DesignRequestService : IDesignRequestService
             .FirstOrDefaultAsync(t => t.Id == req.TemplateId, ct);
         if (template is null)
             return CreateAiResult.Fail("Banner template not found.", 400);
+        var requiresName = template.Category.RequiresPersonName();
+        if (requiresName && string.IsNullOrWhiteSpace(req.PersonName))
+            return CreateAiResult.Fail("Skriv inn navnet på personen som feires.", 400);
 
         // Resolve the uploaded portrait for both authenticated and anonymous callers.
         // BannerBuilderController deliberately allows anonymous uploads and records
@@ -74,7 +77,7 @@ public sealed class DesignRequestService : IDesignRequestService
         // request used text-to-image instead of /edit even though the wizard showed the
         // customer a portrait preview.
         string? uploadedPhotoPath = null;
-        if (req.UploadedPhotoBannerDesignId is int designId)
+        if (requiresName && req.UploadedPhotoBannerDesignId is int designId)
         {
             BannerDesign? design;
             if (userId is int authUserId)
@@ -197,6 +200,7 @@ public sealed class DesignRequestService : IDesignRequestService
         CancellationToken ct)
     {
         var now = DateTime.UtcNow;
+        var requiresName = template.Category.RequiresPersonName();
 
         var request = new DesignRequest
         {
@@ -205,8 +209,8 @@ public sealed class DesignRequestService : IDesignRequestService
             BannerTemplateId = template.Id,
             Mode = DesignRequestMode.Ai,
             Language = req.Language,
-            PersonName = req.PersonName.Trim(),
-            PersonAge = req.PersonAge,
+            PersonName = requiresName ? req.PersonName!.Trim() : string.Empty,
+            PersonAge = requiresName ? req.PersonAge : null,
             TextContent = req.TextContent.Trim(),
             ThemeDescription = req.ThemeDescription.Trim(),
             UploadedPhotoPath = uploadedPhotoPath,
@@ -273,9 +277,12 @@ public sealed class DesignRequestService : IDesignRequestService
             .FirstOrDefaultAsync(t => t.Id == req.TemplateId, ct);
         if (template is null)
             return DesignRequestActionResult.Fail("Banner template not found.");
+        var requiresName = template.Category.RequiresPersonName();
+        if (requiresName && string.IsNullOrWhiteSpace(req.PersonName))
+            return DesignRequestActionResult.Fail("Skriv inn navnet på personen som feires.");
 
         string? uploadedPhotoPath = null;
-        if (req.UploadedPhotoBannerDesignId is int designId)
+        if (requiresName && req.UploadedPhotoBannerDesignId is int designId)
         {
             var design = await _db.BannerDesigns.AsNoTracking()
                 .FirstOrDefaultAsync(d => d.Id == designId && d.UserId == userId, ct);
@@ -310,8 +317,8 @@ public sealed class DesignRequestService : IDesignRequestService
             BannerTemplateId = template.Id,
             Mode = DesignRequestMode.Manual,
             Language = req.Language,
-            PersonName = req.PersonName.Trim(),
-            PersonAge = req.PersonAge,
+            PersonName = requiresName ? req.PersonName!.Trim() : string.Empty,
+            PersonAge = requiresName ? req.PersonAge : null,
             TextContent = req.TextContent.Trim(),
             ThemeDescription = req.ThemeDescription.Trim(),
             UploadedPhotoPath = uploadedPhotoPath,
@@ -596,6 +603,7 @@ public sealed class DesignRequestService : IDesignRequestService
     public async Task<RegenerateResult> RegenerateAsync(int id, int callerUserId, RegenerateAiRequestDto req, CancellationToken ct = default)
     {
         var r = await _db.DesignRequests
+            .Include(x => x.BannerTemplate)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
 
         if (r is null) return RegenerateResult.Fail("Design request not found.", 404);
@@ -625,10 +633,15 @@ public sealed class DesignRequestService : IDesignRequestService
             });
         }
 
+        var requiresName = r.BannerTemplate.Category.RequiresPersonName();
+        var personName = !requiresName ? string.Empty
+            : string.IsNullOrWhiteSpace(req.PersonName) ? r.PersonName : req.PersonName.Trim();
+        var personAge = !requiresName || req.PersonAge < 0 ? null : req.PersonAge ?? r.PersonAge;
+
         // Resolve optional photo-override (shared logic for both paths).
         string? overridePhotoPath = null;
-        bool clearPhoto = false;
-        if (req.UploadedPhotoBannerDesignId is int newPhotoId)
+        bool clearPhoto = !requiresName;
+        if (requiresName && req.UploadedPhotoBannerDesignId is int newPhotoId)
         {
             if (newPhotoId < 0)
             {
@@ -657,8 +670,8 @@ public sealed class DesignRequestService : IDesignRequestService
                 BannerTemplateId = r.BannerTemplateId,
                 Mode         = r.Mode,
                 Language     = r.Language,
-                PersonName   = !string.IsNullOrWhiteSpace(req.PersonName) ? req.PersonName.Trim() : r.PersonName,
-                PersonAge    = req.PersonAge.HasValue ? (req.PersonAge < 0 ? null : req.PersonAge) : r.PersonAge,
+                PersonName   = personName,
+                PersonAge    = personAge,
                 TextContent  = !string.IsNullOrWhiteSpace(req.TextContent) ? req.TextContent.Trim() : r.TextContent,
                 ThemeDescription = !string.IsNullOrWhiteSpace(req.ThemeDescription) ? req.ThemeDescription.Trim() : r.ThemeDescription,
                 UploadedPhotoPath = clearPhoto ? null : (overridePhotoPath ?? r.UploadedPhotoPath),
@@ -686,10 +699,8 @@ public sealed class DesignRequestService : IDesignRequestService
             if (!string.IsNullOrWhiteSpace(req.ThemeDescription))
                 target.ThemeDescription = req.ThemeDescription.Trim();
             // BANNERSH-84: allow editing person name + age + uploaded photo as part of regenerate.
-            if (!string.IsNullOrWhiteSpace(req.PersonName))
-                target.PersonName = req.PersonName.Trim();
-            if (req.PersonAge is int editedAge)
-                target.PersonAge = editedAge < 0 ? null : editedAge;
+            target.PersonName = personName;
+            target.PersonAge = personAge;
             if (clearPhoto)
                 target.UploadedPhotoPath = null;
             else if (overridePhotoPath is not null)

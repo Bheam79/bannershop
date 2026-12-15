@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import AiCreditBadge from '@/components/layout/AiCreditBadge.vue'
 import { fetchPrice } from '@/api/shop'
+import { fetchHomepage, type FeaturedCategory, type HeroExample } from '@/api/homepage'
 import { fetchActivePromotion, type ActivePromotion } from '@/api/promotions'
 import { STANDARD_DELIVERY_TIME } from '@/utils/delivery'
 
@@ -51,6 +52,12 @@ const fromPriceOriginal = ref<number | null>(null)
 /* ── Sitewide promotion (BANNERSH-318) ──────────────────────── */
 const promotion = ref<ActivePromotion | null>(null)
 
+const heroExamples = ref<[HeroExample, HeroExample]>([
+  { imageUrl: '/banners/banner-emma-princess.png', altText: 'Bursdagsbanner Emma' },
+  { imageUrl: '/banners/banner-sommerfest.png', altText: 'Sommerfestbanner' },
+])
+const featuredCategory = ref<FeaturedCategory | null>(null)
+
 onMounted(() => {
   campaignDismissed.value = sessionStorage.getItem(SESSION_KEY) === '1'
   document.addEventListener('click', handleOutsideClick, true)
@@ -66,6 +73,13 @@ onMounted(() => {
   fetchActivePromotion()
     .then(p => { promotion.value = p })
     .catch(() => { /* no promo strip */ })
+
+  fetchHomepage()
+    .then(({ heroExamples: [first, second], featuredCategory: featured }) => {
+      if (first && second) heroExamples.value = [first, second]
+      featuredCategory.value = featured
+    })
+    .catch(() => { /* keep the built-in front page if the request fails */ })
 })
 
 onUnmounted(() => {
@@ -78,9 +92,7 @@ interface Cat {
   icon: string
   name: string
   occ: string
-  img: string
-  big: string
-  sub: string
+  img?: string
   /** BannerTemplateCategory string — passed as ?category=… to /banner-builder/ai
    *  so the wizard pre-selects the matching template and jumps to step 2. */
   templateCategory: string
@@ -90,41 +102,56 @@ const CATS: Cat[] = [
   {
     id: 'bursdag', icon: 'fa-cake-candles', name: 'Bursdag', occ: 'Bursdagsbanner',
     img: '/banners/banner-emma-princess.png',
-    big: 'Gratulerer med dagen!', sub: 'Emma fyller 6 år',
     templateCategory: 'Birthday',
   },
   {
     id: 'konfirmasjon', icon: 'fa-graduation-cap', name: 'Konfirmasjon', occ: 'Konfirmasjonsbanner',
     img: '/banners/banner-konfirmasjon.png',
-    big: 'Konfirmant 2026', sub: 'Gratulerer, Jonas!',
     templateCategory: 'Confirmation',
   },
   {
     id: 'dap', icon: 'fa-leaf', name: 'Dåp', occ: 'Dåpsbanner',
     img: '/banners/banner-dap.png',
-    big: 'Velkommen til verden', sub: 'Lille Markus',
     templateCategory: 'Baptism',
   },
   {
     id: 'bryllup', icon: 'fa-ring', name: 'Bryllup', occ: 'Bryllupsbanner',
     img: '/banners/banner-bryllup.png',
-    big: 'Maria & Johan', sub: 'For alltid · 12.07.2026',
     templateCategory: 'Wedding',
   },
   {
     id: 'sommerfest', icon: 'fa-sun', name: 'Sommerfest', occ: 'Sommerfestbanner',
     img: '/banners/banner-sommerfest.png',
-    big: 'Sommerfest 2026', sub: 'Velkommen alle sammen',
     templateCategory: 'Other',
   },
 ]
 
-const selectedCat = ref<Cat>(CATS[0]!)
+const featuredIcons: Record<string, string> = {
+  Anniversary: 'fa-champagne-glasses',
+  Christmas: 'fa-tree',
+  NewYear: 'fa-champagne-glasses',
+}
+const categories = computed(() => {
+  const featured = featuredCategory.value
+  if (!featured) return CATS
+
+  const existing = CATS.find(cat => cat.templateCategory === featured.category)
+  const first: Cat = existing ?? {
+    id: featured.category,
+    icon: featuredIcons[featured.category] ?? 'fa-star',
+    name: featured.nameNb,
+    occ: 'Banner til ' + featured.nameNb.toLocaleLowerCase('nb-NO'),
+    templateCategory: featured.category,
+  }
+  return [first, ...CATS.filter(cat => cat.templateCategory !== featured.category)]
+})
+const selectedCategory = ref<Cat | null>(null)
+const selectedCat = computed(() => selectedCategory.value ?? categories.value[0]!)
 
 // BANNERSH-105: clicking a category card now jumps straight into the AI wizard
 // with the matching template pre-selected (skips the template-picker step).
 function select(cat: Cat) {
-  selectedCat.value = cat
+  selectedCategory.value = cat
   router.push({
     path: '/banner-builder/ai',
     query: { category: cat.templateCategory },
@@ -318,18 +345,18 @@ async function handleLogout() {
             <span style="position:absolute;bottom:40px;left:6%;width:9px;height:9px;background:#3a9d7e;border-radius:50%;opacity:.85"></span>
             <span style="position:absolute;top:0;left:62%;width:7px;height:7px;background:#c5417a;border-radius:50%;opacity:.85"></span>
 
-            <!-- Main banner card (princess) -->
+            <!-- First selected example -->
             <div class="hero-banner-card" style="position:absolute;top:54px;left:0;width:77%;height:210px;z-index:3;transform:rotate(-3deg)">
-              <img src="/banners/banner-emma-princess.png" alt="Bursdagsbanner Emma" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:14px">
+              <img :src="heroExamples[0].imageUrl" :alt="heroExamples[0].altText" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:14px">
               <span class="grommet" style="top:9px;left:9px"></span>
               <span class="grommet" style="top:9px;right:9px"></span>
               <span class="grommet" style="bottom:9px;left:9px"></span>
               <span class="grommet" style="bottom:9px;right:9px"></span>
             </div>
 
-            <!-- Secondary banner card (summer) -->
+            <!-- Second selected example -->
             <div class="hero-banner-card" style="position:absolute;bottom:6px;right:0;width:64%;height:152px;z-index:2;transform:rotate(4deg)">
-              <img src="/banners/banner-sommerfest.png" alt="Sommerfestbanner" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:14px">
+              <img :src="heroExamples[1].imageUrl" :alt="heroExamples[1].altText" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:14px">
               <span class="grommet" style="top:9px;left:9px"></span>
               <span class="grommet" style="top:9px;right:9px"></span>
               <span class="grommet" style="bottom:9px;left:9px"></span>
@@ -356,15 +383,18 @@ async function handleLogout() {
         <div class="cat-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px">
           <!-- Occasion cards -->
           <button
-            v-for="cat in CATS"
+            v-for="cat in categories"
             :key="cat.id"
             class="cat-card"
             :class="{ sel: selectedCat.id === cat.id }"
             @click="select(cat)"
           >
             <div class="cat-media">
-              <img :src="cat.img" :alt="cat.name + 'sbanner'" class="cat-img">
-              <span class="cat-emoji"><i :class="['fa-solid', cat.icon]"></i></span>
+              <img v-if="cat.img" :src="cat.img" alt="" class="cat-img">
+              <div v-else :class="['occasion-art', 'occasion-' + cat.templateCategory]" aria-hidden="true">
+                <i :class="['fa-solid', cat.icon]"></i>
+              </div>
+              <span v-if="cat.img" class="cat-emoji" aria-hidden="true"><i :class="['fa-solid', cat.icon]"></i></span>
               <div class="cat-scrim"></div>
             </div>
             <div class="cat-body">
@@ -402,7 +432,11 @@ async function handleLogout() {
             </div>
             <div class="stage">
               <div class="pv-banner">
-                <img :src="selectedCat.img" :key="selectedCat.id" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:8px">
+                <img v-if="selectedCat.img" :src="selectedCat.img" :key="selectedCat.id" alt="" class="cat-img">
+                <div v-else :class="['occasion-art', 'occasion-' + selectedCat.templateCategory]">
+                  <i :class="['fa-solid', selectedCat.icon]" aria-hidden="true"></i>
+                  <span>{{ selectedCat.name }}</span>
+                </div>
                 <span class="pv-grommet" style="top:10px;left:10px"></span>
                 <span class="pv-grommet" style="top:10px;right:10px"></span>
                 <span class="pv-grommet" style="bottom:10px;left:10px"></span>
@@ -435,7 +469,7 @@ async function handleLogout() {
             <div style="font-size:13.5px;color:var(--faint);margin-bottom:20px">Standardstørrelse 267 × 150 cm. Pris inkl. trykk &amp; ferdigstilling.</div>
             <div style="height:1px;background:var(--line-soft);margin:4px 0 18px"></div>
             <ul style="display:grid;gap:9px;margin-bottom:22px">
-              <li style="list-style:none;display:flex;align-items:center;gap:10px;font-size:14.5px;color:var(--muted)"><i class="fa-solid fa-check" style="color:var(--accent)"></i> Ferdig oppsett – bare bytt navn &amp; dato</li>
+              <li style="list-style:none;display:flex;align-items:center;gap:10px;font-size:14.5px;color:var(--muted)"><i class="fa-solid fa-check" style="color:var(--accent)"></i> Ferdig oppsett – tilpass tekst og tema</li>
               <li style="list-style:none;display:flex;align-items:center;gap:10px;font-size:14.5px;color:var(--muted)"><i class="fa-solid fa-check" style="color:var(--accent)"></i> Gratis korrektur før trykk</li>
               <li style="list-style:none;display:flex;align-items:center;gap:10px;font-size:14.5px;color:var(--muted)"><i class="fa-solid fa-check" style="color:var(--accent)"></i> Maljer i hjørnene som rimelig tilvalg</li>
             </ul>
@@ -742,6 +776,21 @@ async function handleLogout() {
   object-fit: cover;
   display: block;
 }
+.occasion-art {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35em;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.4rem, 4vw, 2.8rem);
+  color: #ffdfa7;
+  background: radial-gradient(ellipse at 50% 40%, #823978, #2d172c);
+}
+.occasion-Christmas { background: radial-gradient(ellipse at 50% 40%, #296443, #102a20); }
+.occasion-NewYear { background: radial-gradient(ellipse at 50% 40%, #474478, #17182e); }
 .cat-scrim {
   position: absolute;
   inset: 0;

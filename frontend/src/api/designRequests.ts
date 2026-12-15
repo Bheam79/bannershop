@@ -9,6 +9,7 @@ export interface BannerTemplateItem {
   nameNb: string
   nameEn: string
   sortOrder: number
+  requiresPersonName?: boolean
 }
 
 export interface CreateAiRequestPayload {

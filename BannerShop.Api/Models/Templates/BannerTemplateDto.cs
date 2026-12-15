@@ -11,4 +11,5 @@ public sealed class BannerTemplateDto
     public string NameNb { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;
     public int SortOrder { get; set; }
+    public bool RequiresPersonName { get; set; }
 }

@@ -557,6 +557,50 @@ namespace BannerShop.Infrastructure.Data.Migrations
                     b.ToTable("DesignRequestRevisions");
                 });
 
+            modelBuilder.Entity("BannerShop.Core.Entities.HomepageExample", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AltText")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<string>("ImagePath")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<bool>("IsShown")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("HomepageExamples");
+                });
+
+            modelBuilder.Entity("BannerShop.Core.Entities.HomepageShowcase", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FeaturedTemplateId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FeaturedTemplateId");
+
+                    b.ToTable("HomepageShowcases");
+                });
+
             modelBuilder.Entity("BannerShop.Core.Entities.IpAiUsage", b =>
                 {
                     b.Property<int>("Id")
@@ -1456,6 +1500,16 @@ namespace BannerShop.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("DesignRequest");
+                });
+
+            modelBuilder.Entity("BannerShop.Core.Entities.HomepageShowcase", b =>
+                {
+                    b.HasOne("BannerShop.Core.Entities.BannerTemplate", "FeaturedTemplate")
+                        .WithMany()
+                        .HasForeignKey("FeaturedTemplateId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("FeaturedTemplate");
                 });
 
             modelBuilder.Entity("BannerShop.Core.Entities.Order", b =>

@@ -466,3 +466,11 @@ BANNERSH-316: runtime CLI credentials can occupy SystemSettings ID 20; new setti
 `Promotions` table (admin CRUD at `/admin/promotions`, API `/api/admin/promotions`; public `GET /api/promotions/active` → 204 when none). While enabled and `StartsAtUtc <= now < EndsAtUtc` (exclusive end; admin form shows/accepts the inclusive last minute), `PricingService` discounts every banner price (not eyelets, design fee, AI fee or shipping) — overlapping promos: largest % wins. Admin size catalogue uses `CalculateListPriceAsync` (undiscounted); `/api/sizes/price` also returns `originalPriceNok`. The `AddPromotions` migration inserts the Black Friday 2026 row (20 %, ends 2026-11-27 23:00 UTC = 23:59 Oslo) as plain data, not `HasData`.
 
 BANNERSH-320 adds `Material.DiscountPercent` under `/admin/materials`. `PricingService` uses the higher of the material and active sitewide rates and compares final prices across materials. Cart price refreshes pass `sizeId` to `/api/sizes/price` to keep the selected rule. A zero-total draft completes through the normal paid-order lifecycle without a Stripe intent.
+
+## Homepage showcase (BANNERSH-324)
+`/admin/homepage` publishes exactly two ordered examples and optionally promotes a
+banner template to the first homepage occasion. Uploaded examples live under
+`FileStorage:LocalRoot/homepage-examples`, not the replaceable SPA build. The
+migration inserts the original examples as initial data only. Christmas and New
+Year skip name/portrait inputs in both builder modes; other templates are unchanged.
+See `scripts/verify-homepage` for the standalone browser/MariaDB smoke.

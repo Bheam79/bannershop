@@ -63,6 +63,10 @@ const templatesLoading = ref(true)
 const templatesError = ref<string | null>(null)
 const selectedTemplateId = ref<number | null>(null)
 const language = ref<'nb' | 'en'>('nb')
+const selectedTemplate = computed(() =>
+  templates.value.find((t) => t.id === selectedTemplateId.value) ?? null,
+)
+const requiresPersonName = computed(() => selectedTemplate.value?.requiresPersonName !== false)
 
 // ── Step 2: Personalization ───────────────────────────────────────────────────
 const personName = ref('')
@@ -187,12 +191,12 @@ const {
 } = useBannerGeneration({
   getTemplateId: () => selectedTemplateId.value,
   getLanguage: () => language.value,
-  getPersonName: () => personName.value,
-  getPersonAge: () => personAge.value,
+  getPersonName: () => requiresPersonName.value ? personName.value : '',
+  getPersonAge: () => requiresPersonName.value ? personAge.value : null,
   getTextContent: () => textContent.value,
   getThemeDescription: () => themeDescription.value,
   getAspectRatioForBackend: () => aspectRatioForBackend.value,
-  getUploadedPhotoBannerDesignId: () => uploadedPhotoBannerDesignId.value,
+  getUploadedPhotoBannerDesignId: () => requiresPersonName.value ? uploadedPhotoBannerDesignId.value : null,
   getSelectedDimensions: () => selectedDimensions.value,
   onPaywall: (data, action) => {
     paywallData.value = data
@@ -215,12 +219,12 @@ const {
 } = useManualMode({
   getTemplateId: () => selectedTemplateId.value,
   getLanguage: () => language.value,
-  getPersonName: () => personName.value,
-  getPersonAge: () => personAge.value,
+  getPersonName: () => requiresPersonName.value ? personName.value : '',
+  getPersonAge: () => requiresPersonName.value ? personAge.value : null,
   getTextContent: () => textContent.value,
   getThemeDescription: () => themeDescription.value,
   getAspectRatioForBackend: () => aspectRatioForBackend.value,
-  getUploadedPhotoBannerDesignId: () => uploadedPhotoBannerDesignId.value,
+  getUploadedPhotoBannerDesignId: () => requiresPersonName.value ? uploadedPhotoBannerDesignId.value : null,
   getSelectedAspectRatio: () => selectedAspectRatio.value,
   getSelectedQuality: () => selectedQuality.value,
   getCustomWidth: () => customWidth.value,
@@ -255,10 +259,6 @@ const {
 })
 
 // ── Computed helpers ──────────────────────────────────────────────────────────
-const selectedTemplate = computed(() =>
-  templates.value.find((t) => t.id === selectedTemplateId.value) ?? null,
-)
-
 /** All completed generation attempts for the current design request, oldest first. */
 const completedGenerations = computed<BannerGenerationHistoryItem[]>(() =>
   (currentDesignRequest.value?.generationHistory ?? []).filter(
@@ -275,17 +275,19 @@ const templateName = computed(() => {
 
 const step1Valid = computed(() => selectedTemplateId.value !== null)
 const step2Valid = computed(() => {
+  if (!selectedTemplate.value) return false
   // The preview is a local object URL and appears before the upload request
   // finishes. Do not let Generate race that request and submit without the
   // BannerDesign id, which would make the server correctly choose text-to-image
   // while the customer believes their portrait was attached.
-  if (photoUploading.value) return false
+  if (requiresPersonName.value && (
+    photoUploading.value || !personName.value.trim() ||
+    (isManual.value && uploadedPhotoBannerDesignId.value === null)
+  )) return false
   if (
-    personName.value.trim().length === 0 ||
     textContent.value.trim().length === 0 ||
     themeDescription.value.trim().length === 0
   ) return false
-  if (isManual.value && uploadedPhotoBannerDesignId.value === null) return false
   if (genPhase.value === 'ready' && selectedQuality.value === 'custom') {
     return (customWidth.value ?? 0) > 0 && (customHeight.value ?? 0) > 0
   }
@@ -777,9 +779,9 @@ onMounted(async () => {
   // BANNERSH-189: restore manual-mode form state saved before a login redirect.
   if (isManual.value && auth.isLoggedIn) {
     const restored = restoreManualSessionState()
-    if (restored && selectedTemplateId.value !== null && personName.value.trim() !== '') {
+    if (restored && selectedTemplate.value && (!requiresPersonName.value || personName.value.trim())) {
       // Drop the user back on step 2 with their inputs intact — they can review
-      // and re-click "Generer banner" → "Gå videre" to complete the order.
+      // and click "Gå videre" to complete the order.
       step.value = 2
       return
     }
@@ -937,7 +939,7 @@ onBeforeUnmount(() => {
       </h1>
       <p style="font-size:18px;color:var(--muted);max-width:36em;margin:0 auto">
         <template v-if="isManual">
-          Beskriv ønsket og legg ved et portrettfoto — vi designer banneret manuelt og sender deg en
+          Beskriv ønsket<template v-if="selectedTemplate && requiresPersonName"> og legg ved et portrettfoto</template> — vi designer banneret manuelt og sender deg en
           forhåndsvisning innen 2–3 virkedager. Designhonorar
           <strong style="color:var(--text)">{{ formatNok(MANUAL_DESIGN_FEE_NOK) }}</strong>
           + bannerproduksjon.

@@ -206,7 +206,7 @@ function handleReturnToWizardIdle() {
               {{ templateName }}
             </dd>
           </div>
-          <div>
+          <div v-if="selectedTemplate?.requiresPersonName !== false">
             <dt class="field-label" style="margin-bottom:3px">Navn</dt>
             <dd style="color:var(--text)">{{ personName }}<span v-if="personAge">, {{ personAge }} år</span></dd>
           </div>
@@ -226,7 +226,7 @@ function handleReturnToWizardIdle() {
               <span v-else>Egendefinert — {{ customWidth ?? '?' }} × {{ customHeight ?? '?' }} cm</span>
             </dd>
           </div>
-          <div v-if="uploadedPhotoBannerDesignId">
+          <div v-if="selectedTemplate?.requiresPersonName !== false && uploadedPhotoBannerDesignId">
             <dt class="field-label" style="margin-bottom:3px">Portrettfoto</dt>
             <dd style="color:var(--text);display:flex;align-items:center;gap:8px">
               <img v-if="photoPreviewUrl" :src="photoPreviewUrl" style="width:38px;height:38px;object-fit:cover;border-radius:8px;border:1px solid var(--line-soft)" alt="Portrettfoto" />
@@ -311,7 +311,7 @@ function handleReturnToWizardIdle() {
       <img
         v-if="currentDesignRequest.previewUrl"
         :src="currentDesignRequest.previewUrl"
-        :alt="isManual ? 'Ditt banner — forhåndsvisning' : `AI-generert banner for ${currentDesignRequest.personName}`"
+        :alt="isManual ? 'Ditt banner — forhåndsvisning' : currentDesignRequest.personName ? `AI-generert banner for ${currentDesignRequest.personName}` : 'AI-generert banner'"
         style="width:100%;height:auto;object-fit:contain;display:block"
         @load="emit('previewImageLoaded', $event)"
       />
@@ -459,7 +459,7 @@ function handleReturnToWizardIdle() {
         </div>
 
         <!-- Person name -->
-        <div>
+        <div v-if="selectedTemplate?.requiresPersonName !== false">
           <label for="editPersonName" class="field-label">Navn</label>
           <input
             id="editPersonName"
@@ -500,7 +500,7 @@ function handleReturnToWizardIdle() {
         </div>
 
         <!-- Photo (re-upload) -->
-        <div>
+        <div v-if="selectedTemplate?.requiresPersonName !== false">
           <div class="field-label" style="margin-bottom:8px">Portrettfoto</div>
           <div v-if="photoPreviewUrl" style="display:flex;align-items:center;gap:12px">
             <img :src="photoPreviewUrl" style="width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--line-soft)" alt="Portrettfoto" />

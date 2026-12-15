@@ -139,7 +139,7 @@ function formatGenTime(iso: string | null | undefined): string {
         <img
           v-if="currentDesignRequest.previewUrl"
           :src="currentDesignRequest.previewUrl"
-          :alt="`AI-generert banner for ${currentDesignRequest.personName}`"
+          :alt="currentDesignRequest.personName ? `AI-generert banner for ${currentDesignRequest.personName}` : 'AI-generert banner'"
           style="width:100%;height:auto;object-fit:contain;display:block"
           @load="emit('previewImageLoaded', $event)"
         />

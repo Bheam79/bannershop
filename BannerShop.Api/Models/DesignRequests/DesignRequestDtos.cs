@@ -12,8 +12,8 @@ public class CreateManualDesignRequestDto
     [RegularExpression("^(nb|en)$", ErrorMessage = "Language must be 'nb' or 'en'.")]
     public string Language { get; set; } = "nb";
 
-    [Required, StringLength(200, MinimumLength = 1)]
-    public string PersonName { get; set; } = string.Empty;
+    [StringLength(200)]
+    public string? PersonName { get; set; }
 
     [Range(0, 130)]
     public int? PersonAge { get; set; }
@@ -78,8 +78,8 @@ public class CreateAiDesignRequestDto
     [RegularExpression("^(nb|en)$", ErrorMessage = "Language must be 'nb' or 'en'.")]
     public string Language { get; set; } = "nb";
 
-    [Required, StringLength(200, MinimumLength = 1)]
-    public string PersonName { get; set; } = string.Empty;
+    [StringLength(200)]
+    public string? PersonName { get; set; }
 
     [Range(0, 130)]
     public int? PersonAge { get; set; }

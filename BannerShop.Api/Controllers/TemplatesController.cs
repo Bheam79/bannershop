@@ -1,4 +1,5 @@
 using BannerShop.Api.Models.Templates;
+using BannerShop.Core.Enums;
 using BannerShop.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -36,7 +37,8 @@ public class TemplatesController : ControllerBase
                 Category = t.Category.ToString(),
                 NameNb = t.NameNb,
                 NameEn = t.NameEn,
-                SortOrder = t.SortOrder
+                SortOrder = t.SortOrder,
+                RequiresPersonName = t.Category.RequiresPersonName()
             })
             .ToListAsync(ct);
 

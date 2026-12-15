@@ -34,6 +34,9 @@ const cart = useCartStore()
 // ── Data ──────────────────────────────────────────────────────────────────────
 const request = ref<DesignRequestDetail | null>(null)
 const templates = ref<BannerTemplateItem[]>([])
+const requiresPersonName = computed(() =>
+  templates.value.find(t => t.id === request.value?.bannerTemplateId)?.requiresPersonName !== false,
+)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const creditsRemaining = ref<number | null>(null)
@@ -213,9 +216,9 @@ async function regenerate() {
     const integrity = await generateRequestIntegrity()
     const params: Parameters<typeof regenerateDesignRequest>[1] = {}
     // Only send overrides that actually changed — keeps the diff visible in server logs.
-    if (editPersonName.value.trim() && editPersonName.value.trim() !== request.value.personName)
+    if (requiresPersonName.value && editPersonName.value.trim() && editPersonName.value.trim() !== request.value.personName)
       params.personName = editPersonName.value.trim()
-    if (editPersonAge.value !== request.value.personAge)
+    if (requiresPersonName.value && editPersonAge.value !== request.value.personAge)
       params.personAge = editPersonAge.value ?? -1
     if (editTextContent.value.trim() && editTextContent.value.trim() !== request.value.textContent)
       params.textContent = editTextContent.value.trim()
@@ -224,7 +227,7 @@ async function regenerate() {
       editThemeDescription.value.trim() !== request.value.themeDescription
     )
       params.themeDescription = editThemeDescription.value.trim()
-    if (newPhotoBannerDesignId.value !== null)
+    if (requiresPersonName.value && newPhotoBannerDesignId.value !== null)
       params.uploadedPhotoBannerDesignId = newPhotoBannerDesignId.value
 
     const resp = await regenerateDesignRequest(requestId, params, integrity)
@@ -578,7 +581,7 @@ function onPaywallGoToCheckout() { void router.push('/checkout') }
               beholder eksisterende verdi.
             </p>
 
-            <div class="field-row">
+            <div v-if="requiresPersonName" class="field-row">
               <label class="field-label" for="editName">Navn</label>
               <input
                 id="editName"
@@ -589,7 +592,7 @@ function onPaywallGoToCheckout() { void router.push('/checkout') }
               />
             </div>
 
-            <div class="field-row">
+            <div v-if="requiresPersonName" class="field-row">
               <label class="field-label" for="editAge">Alder</label>
               <input
                 id="editAge"
@@ -624,7 +627,7 @@ function onPaywallGoToCheckout() { void router.push('/checkout') }
               />
             </div>
 
-            <div class="field-row">
+            <div v-if="requiresPersonName" class="field-row">
               <span class="field-label">Nytt portrettfoto (valgfritt)</span>
               <div v-if="newPhotoPreviewUrl" class="photo-preview">
                 <img :src="newPhotoPreviewUrl" alt="Nytt portrettfoto" />
@@ -843,11 +846,11 @@ function onPaywallGoToCheckout() { void router.push('/checkout') }
             <dt class="detail-label">Språk</dt>
             <dd class="detail-value">{{ langLabel(request.language) }}</dd>
           </div>
-          <div class="detail-cell">
+          <div v-if="requiresPersonName" class="detail-cell">
             <dt class="detail-label">Navn på person</dt>
             <dd class="detail-value">{{ request.personName }}</dd>
           </div>
-          <div v-if="request.personAge != null" class="detail-cell">
+          <div v-if="requiresPersonName && request.personAge != null" class="detail-cell">
             <dt class="detail-label">Alder</dt>
             <dd class="detail-value">{{ request.personAge }} år</dd>
           </div>
