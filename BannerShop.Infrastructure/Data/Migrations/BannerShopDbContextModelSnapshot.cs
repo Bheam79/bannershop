@@ -917,10 +917,10 @@ namespace BannerShop.Infrastructure.Data.Migrations
                         new
                         {
                             Id = 9,
-                            Description = "Produksjons- og leveringstid for standard ordre (dager fra bestilling)",
+                            Description = "Produksjonstid for standardordre før frakt (dager)",
                             Key = "standard_lead_time_days",
-                            Name = "Standard leveringstid (dager)",
-                            Value = 14m
+                            Name = "Standard produksjonstid (dager)",
+                            Value = 4m
                         },
                         new
                         {

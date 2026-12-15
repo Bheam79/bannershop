@@ -9,7 +9,8 @@ import type { PackingMode, ParcelDimensions } from '@/api/shop'
 import { generateBannerPreview } from '@/api/bannerBuilder'
 import type { DeliveryType, EyeletOption, ShippingEstimate } from '@/types'
 import { countEyelets } from '@/types'
-import { formatNok, formatDateLong } from '@/utils/format'
+import { formatNok } from '@/utils/format'
+import { STANDARD_DELIVERY_TIME } from '@/utils/delivery'
 import { isValidPhone } from '@/utils/phone'
 
 const router = useRouter()
@@ -244,26 +245,6 @@ const total = computed(() => subtotal.value + shippingCost.value + expressFee.va
 
 // MVA (25%) is included in Norwegian prices. To extract:  total × 0.25 / 1.25 = total × 0.2
 const vatAmount = computed(() => total.value * 0.2)
-
-// Fixed production lead times shown to the customer.
-// Standard: 14 calendar days (2-week production — carrier transit is within this window).
-// Express: 3 calendar days.
-// These are independent of the Bring carrier estimate (which only covers transit days and
-// caused the bug where only 3 days were added, showing today+3 instead of today+14).
-const STANDARD_LEAD_DAYS = 14
-const EXPRESS_LEAD_DAYS = 3
-
-const estimatedDays = computed(() => {
-  if (deliveryType.value === 'Pickup') return null
-  return deliveryType.value === 'Express' ? EXPRESS_LEAD_DAYS : STANDARD_LEAD_DAYS
-})
-
-const estimatedDeliveryText = computed(() => {
-  if (estimatedDays.value == null) return null
-  const d = new Date()
-  d.setDate(d.getDate() + estimatedDays.value)
-  return formatDateLong(d.toISOString())
-})
 
 // ── Form validation ──────────────────────────────────────────────────────────
 const formErrors = ref<Record<string, string>>({})
@@ -609,10 +590,7 @@ function eyeletCountFor(item: import('@/types').CartItem): number {
                 </div>
                 <div class="delivery-btn__body">
                   <div class="delivery-btn__title">Standard</div>
-                  <div class="delivery-btn__sub">Estimert levering: ca. 2 uker</div>
-                  <div v-if="deliveryType === 'Standard'" class="delivery-btn__eta">
-                    {{ estimatedDeliveryText }}
-                  </div>
+                  <div class="delivery-btn__sub">Estimert levering: {{ STANDARD_DELIVERY_TIME }}</div>
                   <div v-if="shippingEstimate" class="delivery-btn__price">
                     {{ formatNok(shippingEstimate.standard.costNok) }}
                   </div>
@@ -644,10 +622,7 @@ function eyeletCountFor(item: import('@/types').CartItem): number {
                     Ekspress
                     <span class="badge-express">+500 kr gebyr</span>
                   </div>
-                  <div class="delivery-btn__sub">Estimert levering: 3–5 dager</div>
-                  <div v-if="deliveryType === 'Express'" class="delivery-btn__eta">
-                    {{ estimatedDeliveryText }}
-                  </div>
+                  <div class="delivery-btn__sub">Prioritert produksjon med vanlig frakt</div>
                   <div v-if="shippingEstimate" class="delivery-btn__price delivery-btn__price--express">
                     {{ formatNok(shippingEstimate.express.costNok) }}
                     <span class="delivery-btn__price-note">frakt + 500 kr gebyr</span>
@@ -749,11 +724,11 @@ function eyeletCountFor(item: import('@/types').CartItem): number {
             </div>
           </dl>
 
-          <div v-if="estimatedDeliveryText && deliveryType !== 'Pickup'" class="alert-delivery">
+          <div v-if="deliveryType === 'Standard'" class="alert-delivery">
             <i class="fa-solid fa-truck"></i>
             <div>
               <div class="alert-delivery__label">Estimert levering</div>
-              <div>{{ estimatedDeliveryText }}</div>
+              <div>{{ STANDARD_DELIVERY_TIME }}</div>
             </div>
           </div>
 
@@ -1156,11 +1131,6 @@ function eyeletCountFor(item: import('@/types').CartItem): number {
   font-size: 0.8125rem;
   color: var(--muted);
   margin-top: 2px;
-}
-.delivery-btn__eta {
-  font-size: 0.8rem;
-  color: var(--faint);
-  margin-top: 4px;
 }
 .delivery-btn__price {
   margin-top: 8px;

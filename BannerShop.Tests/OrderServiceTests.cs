@@ -237,12 +237,17 @@ public class OrderServiceTests
         result.Breakdown.ExpressFeeNok.Should().Be(0m);
     }
 
-    [Fact]
-    public async Task CreateDraft_Standard_EstimatedDelivery_IsTodayPlus14PlusCarrierDays()
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task CreateDraft_Standard_EstimatedDelivery_AddsCarrierDaysToProduction(int transitDays)
     {
-        // standard_lead_time_days=14, carrier returns 3 days
-        var (service, db, _, _, _) = CreateService();
-        var expectedDate = DateTime.UtcNow.Date.AddDays(14 + 3);
+        var (service, db, _, shipping, _) = CreateService();
+        var option = new ShippingOption(200m, transitDays, null, null);
+        shipping.Setup(s => s.CalculateAsync(
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<ParcelDimensions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ShippingQuote(option, option));
+        var expectedDate = DateTime.UtcNow.Date.AddDays(4 + transitDays);
 
         var result = await service.CreateDraftAsync(1, MakeRequest(delivery: DeliveryType.Standard));
 

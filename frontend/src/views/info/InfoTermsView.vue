@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InfoPageLayout from './InfoPageLayout.vue'
+import { STANDARD_DELIVERY_TIME, STANDARD_PRODUCTION_TIME, TYPICAL_TRANSIT_TIME } from '@/utils/delivery'
 </script>
 
 <template>
@@ -32,9 +33,9 @@ import InfoPageLayout from './InfoPageLayout.vue'
 
     <h2>3. Produksjon og levering</h2>
     <p>
-      Normal produksjonstid er 2–4 virkedager etter mottatt og bekreftet
-      bestilling, avhengig av størrelse og antall. Leveringstid via
-      Bring/Posten kommer i tillegg — typisk 1–3 virkedager innenlands.
+      Standard levering tar normalt {{ STANDARD_DELIVERY_TIME }} fra bekreftet bestilling.
+      Produksjonen tar vanligvis {{ STANDARD_PRODUCTION_TIME }}, avhengig av størrelse og antall.
+      Frakt med Bring tar som regel {{ TYPICAL_TRANSIT_TIME }} i tillegg, avhengig av leveringssted.
       Vi varsler deg på e-post når pakken er sendt, med sporingsnummer.
     </p>
     <p>

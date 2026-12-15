@@ -398,7 +398,7 @@ When `POST /api/orders/draft` is called, the server:
 3. For each item, calls `ParcelCalculator` + `IShippingService` to compute
    shipping cost (sum over items). Express adds the `express_fee` pricing
    parameter as a production surcharge.
-4. Estimated delivery = today + `standard_lead_time_days` (default 14) or
+4. Estimated delivery = today + `standard_lead_time_days` (default 4) or
    `express_lead_time_days` (default 3), plus the largest carrier transit time.
 5. Creates an `Address` row, the `Order` (status `PendingPayment`), then the
    Stripe PaymentIntent (amount in øre = NOK × 100, metadata `{ orderId, userId }`).

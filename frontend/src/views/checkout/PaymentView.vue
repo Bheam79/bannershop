@@ -8,6 +8,7 @@ import { useCheckoutStore } from '@/stores/checkout'
 import { useAuthStore } from '@/stores/auth'
 import { createOrderDraft, mockPayOrder, retryOrderPayment } from '@/api/orders'
 import { formatNok } from '@/utils/format'
+import { STANDARD_DELIVERY_TIME } from '@/utils/delivery'
 
 const router = useRouter()
 const cart = useCartStore()
@@ -432,9 +433,9 @@ async function pay() {
             Levering:
             <span class="addr-delivery__type">
               {{
-                checkout.deliveryType === 'Express' ? 'Ekspress (3 dager)' :
+                checkout.deliveryType === 'Express' ? 'Ekspressproduksjon' :
                 checkout.deliveryType === 'Pickup' ? 'Henting (gratis)' :
-                'Standard (2 uker)'
+                `Standard (anslagsvis ${STANDARD_DELIVERY_TIME})`
               }}
             </span>
           </div>

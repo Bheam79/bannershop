@@ -1,24 +1,20 @@
 <script setup lang="ts">
 import InfoPageLayout from './InfoPageLayout.vue'
+import { STANDARD_DELIVERY_TIME, STANDARD_PRODUCTION_TIME, TYPICAL_TRANSIT_TIME } from '@/utils/delivery'
 </script>
 
 <template>
   <InfoPageLayout
     title="Frakt & levering"
     icon="fa-truck"
-    intro="Vi sender bannere over hele Norge med Bring. Her finner du en oversikt over leveringsmåter, priser og leveringstid."
+    intro="Vi sender bannere over hele Norge med Bring. Fraktprisen beregnes i kassen."
   >
-    <p>
-      <em>Denne siden er under utarbeidelse — innholdet under er en plassholder
-      som beskriver hovedtrekkene. Detaljerte fraktbetingelser publiseres snart.</em>
-    </p>
-
     <h2>Leveringstid</h2>
     <p>
-      Standardproduksjon tar normalt <strong>10–15 virkedager</strong> fra
-      betalt ordre til pakken forlater trykkeriet. Ekspressordre leveres på
-      <strong>3–5 virkedager</strong>. Selve forsendelsen med Bring tar typisk
-      <strong>2–3 virkedager</strong> i tillegg, avhengig av hvor i landet du bor.
+      Standard levering tar normalt <strong>{{ STANDARD_DELIVERY_TIME }}</strong> fra bekreftet
+      bestilling. Produksjonen tar vanligvis {{ STANDARD_PRODUCTION_TIME }}, og frakt med Bring tar
+      som regel {{ TYPICAL_TRANSIT_TIME }} i tillegg, avhengig av hvor du bor.
+      Du kan velge ekspressproduksjon i kassen hvis det haster.
     </p>
 
     <h2>Leveringsmåter</h2>

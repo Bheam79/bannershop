@@ -277,7 +277,7 @@ public class OrderService : IOrderService
             : 0m;
         var productionLeadDays = req.DeliveryType == DeliveryType.Express
             ? (int)pricingParams.GetValueOrDefault(KeyExpressLeadTimeDays, 3m)
-            : (int)pricingParams.GetValueOrDefault(KeyStandardLeadTimeDays, 14m);
+            : (int)pricingParams.GetValueOrDefault(KeyStandardLeadTimeDays, 4m);
 
         // BANNERSH-249: distinguish AI vs Manual DesignRequest references so:
         //   (a) the AI activation fee only fires for AI-design orders, NOT manual ones

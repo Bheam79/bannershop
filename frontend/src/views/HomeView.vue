@@ -6,6 +6,7 @@ import { useCartStore } from '@/stores/cart'
 import AiCreditBadge from '@/components/layout/AiCreditBadge.vue'
 import { fetchPrice } from '@/api/shop'
 import { fetchActivePromotion, type ActivePromotion } from '@/api/promotions'
+import { STANDARD_DELIVERY_TIME } from '@/utils/delivery'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -505,7 +506,7 @@ async function handleLogout() {
         <div class="strip-item">
           <span class="strip-icon"><i class="fa-solid fa-truck"></i></span>
           <h4 class="display" style="font-size:17px;margin-bottom:4px">Rask levering</h4>
-          <p style="color:var(--muted);font-size:14px">Standard 2–3 dager, eller ekspress når det haster.</p>
+          <p style="color:var(--muted);font-size:14px">Standard levering tar normalt {{ STANDARD_DELIVERY_TIME }}. Velg ekspressproduksjon når det haster.</p>
         </div>
         <div class="strip-item">
           <span class="strip-icon"><i class="fa-solid fa-shield-halved"></i></span>

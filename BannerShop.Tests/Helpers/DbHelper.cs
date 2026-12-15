@@ -31,7 +31,7 @@ internal static class DbHelper
             new PricingParameter { Id = 6,  Name = "Tube diameter",                Key = "shipping_tube_diameter_cm",      Value = 15m   },
             new PricingParameter { Id = 7,  Name = "Packaging weight",             Key = "shipping_packaging_weight_g",    Value = 500m  },
             new PricingParameter { Id = 8,  Name = "Max length",                   Key = "shipping_max_length_cm",         Value = 240m  },
-            new PricingParameter { Id = 9,  Name = "Standard lead time",           Key = "standard_lead_time_days",        Value = 14m   },
+            new PricingParameter { Id = 9,  Name = "Standard lead time",           Key = "standard_lead_time_days",        Value = 4m    },
             new PricingParameter { Id = 10, Name = "Express lead time",            Key = "express_lead_time_days",         Value = 3m    },
             new PricingParameter { Id = 11, Name = "AI credit pack small price",    Key = "ai_credit_pack_price_nok",             Value = 29m   },
             new PricingParameter { Id = 12, Name = "AI credit pack small count",   Key = "ai_credit_pack_count",                 Value = 5m    },
