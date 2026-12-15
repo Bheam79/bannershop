@@ -28,6 +28,7 @@ public class MaterialsController : ControllerBase
             WidthCm = m.WidthCm,
             WeightGsm = m.WeightGsm,
             PricePerSqm = m.PricePerSqm,
+            DiscountPercent = m.DiscountPercent,
             AvailableFrom = m.AvailableFrom
         }));
     }

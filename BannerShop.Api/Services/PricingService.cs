@@ -18,12 +18,14 @@ public class PricingService : IPricingService
         _time = time ?? TimeProvider.System;
     }
 
-    /// <summary>BANNERSH-318: discount % of the sitewide promotion active right now (0 when none).</summary>
-    private async Task<decimal> ActiveDiscountPercentAsync(CancellationToken ct = default)
+    private async Task<decimal> GetSitewideDiscountPercentAsync(CancellationToken ct = default)
     {
         var promo = await PromotionPricing.GetActiveAsync(_db, _time.GetUtcNow().UtcDateTime, ct);
         return promo?.DiscountPercent ?? 0m;
     }
+
+    private static decimal GetDiscountPercent(BannerSize rule, decimal sitewideDiscountPercent) =>
+        Math.Max(rule.Material?.DiscountPercent ?? 0m, sitewideDiscountPercent);
 
     /// <inheritdoc />
     /// <remarks>
@@ -36,7 +38,8 @@ public class PricingService : IPricingService
     public async Task<decimal> CalculatePriceAsync(BannerSize rule, int widthCm, int heightCm)
     {
         var listPrice = await CalculateListPriceAsync(rule, widthCm, heightCm);
-        return PromotionPricing.Apply(listPrice, await ActiveDiscountPercentAsync());
+        var discount = GetDiscountPercent(rule, await GetSitewideDiscountPercentAsync());
+        return PromotionPricing.Apply(listPrice, discount);
     }
 
     /// <inheritdoc />
@@ -74,7 +77,8 @@ public class PricingService : IPricingService
     }
 
     /// <inheritdoc />
-    public async Task<PriceMatch?> FindCheapestAsync(int widthCm, int heightCm, int? materialId = null, CancellationToken ct = default)
+    public async Task<PriceMatch?> FindCheapestAsync(int widthCm, int heightCm, int? materialId = null,
+        CancellationToken ct = default, int? sizeId = null)
     {
         if (widthCm <= 0 || heightCm <= 0) return null;
 
@@ -87,6 +91,8 @@ public class PricingService : IPricingService
 
         if (materialId.HasValue)
             query = query.Where(s => s.MaterialId == materialId.Value);
+        if (sizeId.HasValue)
+            query = query.Where(s => s.Id == sizeId.Value);
 
         var rules = await query.ToListAsync(ct);
         if (rules.Count == 0) return null;
@@ -97,19 +103,17 @@ public class PricingService : IPricingService
             .AsNoTracking()
             .ToDictionaryAsync(x => x.Key, x => x.Value, ct);
 
+        var sitewideDiscount = await GetSitewideDiscountPercentAsync(ct);
         PriceMatch? best = null;
         foreach (var r in rules)
         {
-            var price = CalculatePrice(r, widthCm, heightCm, pricingParams);
-            if (best is null || price < best.PriceNok)
-                best = new PriceMatch(r, price);
+            var listPrice = CalculatePrice(r, widthCm, heightCm, pricingParams);
+            var discount = GetDiscountPercent(r, sitewideDiscount);
+            var price = PromotionPricing.Apply(listPrice, discount);
+            if (best is null || price < best.PriceNok
+                || (price == best.PriceNok && listPrice < (best.ListPriceNok ?? best.PriceNok)))
+                best = new PriceMatch(r, price, discount > 0m ? listPrice : null, discount);
         }
-
-        // BANNERSH-318: a sitewide promotion discounts every rule by the same %,
-        // so the cheapest rule is unchanged — apply it to the winner only.
-        var discount = await ActiveDiscountPercentAsync(ct);
-        if (best is not null && discount > 0)
-            best = new PriceMatch(best.Rule, PromotionPricing.Apply(best.PriceNok, discount), best.PriceNok, discount);
         return best;
     }
 
@@ -149,14 +153,14 @@ public class PricingService : IPricingService
             .AsNoTracking()
             .ToDictionaryAsync(x => x.Key, x => x.Value, ct);
         var pricePerEyelet = pricingParams.GetValueOrDefault("eyelet_price_nok", 0m);
-        // BANNERSH-318: sitewide promotion applies to the banner price only (not eyelets).
-        var discount = await ActiveDiscountPercentAsync(ct);
+        var sitewideDiscount = await GetSitewideDiscountPercentAsync(ct);
 
         var results = new List<ItemPriceResult>(items.Count);
         foreach (var item in items)
         {
             var unitPrice = PromotionPricing.Apply(
-                CalculatePrice(item.Rule, item.WidthCm, item.HeightCm, pricingParams), discount);
+                CalculatePrice(item.Rule, item.WidthCm, item.HeightCm, pricingParams),
+                GetDiscountPercent(item.Rule, sitewideDiscount));
 
             var eyeletFee = 0m;
             var eyeletCount = 0;

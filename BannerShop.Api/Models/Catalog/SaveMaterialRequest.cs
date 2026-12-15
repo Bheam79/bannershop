@@ -16,5 +16,9 @@ public class SaveMaterialRequest
     [Range(0, 1000000)]
     public decimal PricePerSqm { get; set; }
 
+    /// <summary>Percentage off the banner price. Omit to keep the current discount on update.</summary>
+    [Range(typeof(decimal), "0", "100")]
+    public decimal? DiscountPercent { get; set; }
+
     public DateTime? AvailableFrom { get; set; }
 }

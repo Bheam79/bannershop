@@ -89,7 +89,7 @@ public class OrderServiceTests
         // service for the cheapest matching rule. The mock resolves any (w,h) to the
         // first seeded BannerSize so the tests stay isolated from catalogue specifics.
         pricingMock.Setup(p => p.FindCheapestAsync(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
             .ReturnsAsync(() =>
             {
                 var rule = db.BannerSizes.Include(s => s.Material).FirstOrDefault();

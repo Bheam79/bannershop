@@ -7,6 +7,7 @@ public class Material
     public int WidthCm { get; set; }
     public int WeightGsm { get; set; }
     public decimal PricePerSqm { get; set; }
+    public decimal DiscountPercent { get; set; }
     public DateTime? AvailableFrom { get; set; }
 
     // Navigation

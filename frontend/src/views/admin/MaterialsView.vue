@@ -18,6 +18,7 @@ const form = reactive({
   widthCm: 160,
   weightGsm: 400,
   pricePerSqm: 180,
+  discountPercent: 0,
   availableFrom: '' as string,
 })
 
@@ -36,7 +37,7 @@ async function load() {
 
 function openCreate() {
   isEditing.value = false
-  Object.assign(form, { id: 0, name: '', widthCm: 160, weightGsm: 400, pricePerSqm: 180, availableFrom: '' })
+  Object.assign(form, { id: 0, name: '', widthCm: 160, weightGsm: 400, pricePerSqm: 180, discountPercent: 0, availableFrom: '' })
   modalError.value = ''
   showModal.value = true
 }
@@ -49,6 +50,7 @@ function openEdit(m: Material) {
     widthCm: m.widthCm,
     weightGsm: m.weightGsm,
     pricePerSqm: m.pricePerSqm,
+    discountPercent: m.discountPercent,
     availableFrom: m.availableFrom ? m.availableFrom.slice(0, 10) : '',
   })
   modalError.value = ''
@@ -63,6 +65,7 @@ async function save() {
     widthCm: form.widthCm,
     weightGsm: form.weightGsm,
     pricePerSqm: form.pricePerSqm,
+    discountPercent: form.discountPercent,
     availableFrom: form.availableFrom ? new Date(form.availableFrom).toISOString() : null,
   }
   try {
@@ -110,7 +113,7 @@ onMounted(load)
     <p v-if="loading" class="text-gray-400">Laster…</p>
     <p v-else-if="error" class="text-red-400">{{ error }}</p>
 
-    <div v-else class="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
+    <div v-else class="bg-gray-800 rounded-xl border border-gray-700 overflow-x-auto">
       <table class="w-full text-sm">
         <thead class="bg-gray-900 border-b border-gray-700">
           <tr>
@@ -118,6 +121,7 @@ onMounted(load)
             <th class="text-left px-4 py-3 font-medium text-gray-400">Bredde</th>
             <th class="text-left px-4 py-3 font-medium text-gray-400">Vekt</th>
             <th class="text-left px-4 py-3 font-medium text-gray-400">Pris/m²</th>
+            <th class="text-left px-4 py-3 font-medium text-gray-400">Rabatt</th>
             <th class="text-left px-4 py-3 font-medium text-gray-400">Tilgjengelig fra</th>
             <th class="px-4 py-3"></th>
           </tr>
@@ -128,6 +132,7 @@ onMounted(load)
             <td class="px-4 py-3 text-gray-400">{{ m.widthCm }} cm</td>
             <td class="px-4 py-3 text-gray-400">{{ m.weightGsm }} g/m²</td>
             <td class="px-4 py-3 text-gray-400">{{ m.pricePerSqm.toFixed(2) }} NOK</td>
+            <td class="px-4 py-3 text-gray-400 whitespace-nowrap">{{ m.discountPercent.toLocaleString('nb-NO') }} %</td>
             <td class="px-4 py-3 text-gray-400">{{ formatDate(m.availableFrom) }}</td>
             <td class="px-4 py-3 text-right space-x-2">
               <button @click="openEdit(m)" class="text-blue-400 hover:underline text-xs font-medium">Rediger</button>
@@ -163,6 +168,11 @@ onMounted(load)
             <div>
               <label class="block text-sm font-medium text-gray-300 mb-1">Pris per m² (NOK)</label>
               <input v-model.number="form.pricePerSqm" type="number" min="0" step="0.01" required class="w-full bg-gray-900 border border-gray-600 text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="material-discount" class="block text-sm font-medium text-gray-300 mb-1">Rabatt (%)</label>
+              <input id="material-discount" v-model.number="form.discountPercent" type="number" min="0" max="100" step="0.01" required aria-describedby="material-discount-help" class="w-full bg-gray-900 border border-gray-600 text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <p id="material-discount-help" class="mt-1 text-xs text-gray-400">0 % fjerner materialrabatten. Ved kampanje gjelder den høyeste prosentsatsen.</p>
             </div>
             <div>
               <label class="block text-sm font-medium text-gray-300 mb-1">Tilgjengelig fra (blank = nå)</label>

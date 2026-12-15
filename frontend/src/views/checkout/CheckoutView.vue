@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import { calculateShipping, previewParcel } from '@/api/shop'
 import type { PackingMode, ParcelDimensions } from '@/api/shop'
 import { generateBannerPreview } from '@/api/bannerBuilder'
+import BannerPrice from '@/components/BannerPrice.vue'
 import type { DeliveryType, EyeletOption, ShippingEstimate } from '@/types'
 import { countEyelets } from '@/types'
 import { formatNok } from '@/utils/format'
@@ -71,6 +72,7 @@ onMounted(() => {
     return
   }
   preloadThumbnails()
+  void cart.refreshBannerPrices()
   // BANNERSH-180: prime the parcel-preview dimensions for both packing modes
   // so they're visible the moment the customer reaches the Pakkemetode step.
   loadParcelPreviews()
@@ -353,8 +355,9 @@ function eyeletCountFor(item: import('@/types').CartItem): number {
 
                 <!-- Base banner line -->
                 <div class="item-sub">
-                  {{ item.quantity }} stk × {{ formatNok(item.unitPriceNok) }}
-                  <span style="color:var(--faint)">banner</span>
+                  {{ item.quantity }} stk ×
+                  <BannerPrice :price="item.unitPriceNok" :original-price="item.originalUnitPriceNok"
+                    :discount-percent="item.discountPercent" />
                 </div>
 
                 <!-- Eyelet add-on: shown as a left-aligned sub-line so the price
@@ -382,7 +385,7 @@ function eyeletCountFor(item: import('@/types').CartItem): number {
 
               <!-- Right-aligned total for this line (banner + eyelets + design fee) -->
               <div class="item-price">
-                {{ formatNok((item.unitPriceNok + item.eyeletFeeNok) * item.quantity + (item.manualDesignFeeNok ?? 0)) }}
+                {{ formatNok((item.unitPriceNok + item.eyeletFeeNok) * item.quantity + (item.manualDesignFeeNok ?? 0), 2) }}
               </div>
               <button
                 type="button"
@@ -683,7 +686,7 @@ function eyeletCountFor(item: import('@/types').CartItem): number {
           <dl class="summary-list">
             <div class="summary-row">
               <dt class="summary-label">Varer ({{ cart.itemCount }} stk)</dt>
-              <dd class="summary-value">{{ formatNok(subtotal) }}</dd>
+              <dd class="summary-value">{{ formatNok(subtotal, 2) }}</dd>
             </div>
 
             <!-- Packing mode line (only for shipped orders) -->
@@ -715,7 +718,7 @@ function eyeletCountFor(item: import('@/types').CartItem): number {
             <div class="summary-divider">
               <div class="summary-row summary-row--total">
                 <dt>Totalt inkl. MVA</dt>
-                <dd class="summary-total-price">{{ formatNok(total) }}</dd>
+                <dd class="summary-total-price">{{ formatNok(total, 2) }}</dd>
               </div>
               <div class="summary-row">
                 <dt class="summary-faint">Herav MVA (25%)</dt>

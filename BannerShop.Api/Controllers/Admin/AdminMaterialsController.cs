@@ -34,6 +34,7 @@ public class AdminMaterialsController : ControllerBase
             WidthCm = req.WidthCm,
             WeightGsm = req.WeightGsm,
             PricePerSqm = req.PricePerSqm,
+            DiscountPercent = decimal.Round(req.DiscountPercent ?? 0m, 2),
             AvailableFrom = req.AvailableFrom
         };
         _db.Materials.Add(m);
@@ -52,6 +53,8 @@ public class AdminMaterialsController : ControllerBase
         m.WidthCm = req.WidthCm;
         m.WeightGsm = req.WeightGsm;
         m.PricePerSqm = req.PricePerSqm;
+        if (req.DiscountPercent is decimal discount)
+            m.DiscountPercent = decimal.Round(discount, 2);
         m.AvailableFrom = req.AvailableFrom;
         await _db.SaveChangesAsync();
         return Ok(ToDto(m));
@@ -81,6 +84,7 @@ public class AdminMaterialsController : ControllerBase
         WidthCm = m.WidthCm,
         WeightGsm = m.WeightGsm,
         PricePerSqm = m.PricePerSqm,
+        DiscountPercent = m.DiscountPercent,
         AvailableFrom = m.AvailableFrom
     };
 }

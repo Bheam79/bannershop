@@ -592,6 +592,9 @@ namespace BannerShop.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("AvailableFrom")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<decimal>("DiscountPercent")
+                        .HasColumnType("decimal(5,2)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)

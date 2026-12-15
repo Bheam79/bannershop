@@ -4,7 +4,7 @@ import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import { getBannerDesign } from '@/api/bannerBuilder'
-import { fetchSizes, fetchPrice, fetchEyeletPriceNok } from '@/api/shop'
+import { fetchSizes, fetchPrice, fetchEyeletPriceNok, type PriceResponseDto } from '@/api/shop'
 import type { BannerSize, EyeletOption, CartItem } from '@/types'
 import { countEyelets } from '@/types'
 import EyeletPreview from '@/components/shop/EyeletPreview.vue'
@@ -126,7 +126,7 @@ const pendingAction = ref<'generate' | 'regenerate'>('generate')
 const tilpassDesignWidthCm = ref<number>(0)
 const tilpassDesignHeightCm = ref<number>(0)
 const tilpassBannerSize = ref<BannerSize | null>(null)
-const tilpassBannerPriceNok = ref<number>(0)
+const tilpassQuote = ref<PriceResponseDto | null>(null)
 const tilpassEyeletOption = ref<EyeletOption>('None')
 const tilpassEyeletPriceNok = ref<number>(0)
 const tilpassLoading = ref(false)
@@ -144,14 +144,14 @@ const { pastDesigns, loadPastDesigns } = usePastDesigns(() => mode.value)
 
 // ── Composable: Banner pricing ────────────────────────────────────────────────
 const {
-  sizes, sizesLoaded, selectedQuality, customWidth, customHeight, customMaterialGsm,
+  sizes, selectedQuality, customWidth, customHeight, customMaterialGsm,
   option1State, option2State, customState,
   aiImageNaturalRatio, aiImageAspectRatio, currentAspectRatioString,
   materialOptions,
   highOptionWidthCm, goodOptionWidthCm,
   highOptionHeightCm, goodOptionHeightCm, // BANNERSH-259: catalog-derived heights
   selectedDimensions,
-  pickBannerSize, loadSizesAndPricing, onPreviewImageLoaded,
+  loadSizesAndPricing, onPreviewImageLoaded,
   resetForNewGeneration: resetPricing,
 } = useBannerPricing()
 
@@ -209,7 +209,7 @@ const {
 
 // ── Composable: Manual mode ───────────────────────────────────────────────────
 const {
-  manualSubmitting, manualSubmitError, manualDesignRequestId, manualBannerPriceNok, manualDesignPriceNok,
+  manualSubmitting, manualSubmitError, manualDesignRequestId, manualDesignPriceNok,
   generateManualPlaceholder: _generateManualPlaceholder,
   saveManualSessionState, restoreManualSessionState, manualGoVidere, resetManual,
 } = useManualMode({
@@ -227,15 +227,13 @@ const {
   getCustomHeight: () => customHeight.value,
   getCustomMaterialGsm: () => customMaterialGsm.value,
   getSizes: () => sizes.value,
-  getSizesLoaded: () => sizesLoaded.value,
-  pickBannerSize,
   getSelectedDimensions: () => selectedDimensions.value,
   getMaterialOptions: () => materialOptions.value,
-  setTilpassState: (w, h, size, bannerPrice, eyeletPrice) => {
+  setTilpassState: (w, h, size, quote, eyeletPrice) => {
     tilpassDesignWidthCm.value = w
     tilpassDesignHeightCm.value = h
     tilpassBannerSize.value = size
-    tilpassBannerPriceNok.value = bannerPrice
+    tilpassQuote.value = quote
     tilpassEyeletOption.value = 'None'
     tilpassEyeletPriceNok.value = eyeletPrice
     step.value = 3
@@ -340,7 +338,7 @@ const tilpassEyeletCount = computed(() =>
 )
 const tilpassEyeletFeeNok = computed(() => tilpassEyeletCount.value * tilpassEyeletPriceNok.value)
 const tilpassTotalNok = computed(() =>
-  tilpassBannerPriceNok.value
+  (tilpassQuote.value?.priceNok ?? 0)
   + tilpassEyeletFeeNok.value
   + (isManual.value ? manualDesignPriceNok.value : 0),
 )
@@ -690,7 +688,7 @@ async function loadTilpassPricing(bannerDesignId: number) {
     tilpassDesignWidthCm.value = design.computedWidthCm
     tilpassDesignHeightCm.value = design.selectedHeightCm
     tilpassBannerSize.value = pricingSize
-    tilpassBannerPriceNok.value = priceResp.priceNok
+    tilpassQuote.value = priceResp
     tilpassEyeletOption.value = 'None'
     try {
       tilpassEyeletPriceNok.value = await fetchEyeletPriceNok()
@@ -707,7 +705,8 @@ function addTilpassToCartAndCheckout() {
   if (isManual.value) { addManualToCartAndCheckout(); return }
   const d = currentDesignRequest.value
   const size = tilpassBannerSize.value
-  if (!d?.finalBannerDesignId || !size) return
+  const quote = tilpassQuote.value
+  if (!d?.finalBannerDesignId || !size || !quote) return
   cart.addItem({
     bannerSizeId: size.id,
     bannerSizeName: `AI banner ${tilpassDesignWidthCm.value} × ${tilpassDesignHeightCm.value} cm`,
@@ -715,7 +714,9 @@ function addTilpassToCartAndCheckout() {
     widthCm: tilpassDesignWidthCm.value,
     heightCm: tilpassDesignHeightCm.value,
     quantity: 1,
-    unitPriceNok: tilpassBannerPriceNok.value,
+    unitPriceNok: quote.priceNok,
+    originalUnitPriceNok: quote.originalPriceNok,
+    discountPercent: quote.discountPercent,
     eyeletOption: tilpassEyeletOption.value,
     eyeletFeeNok: tilpassEyeletFeeNok.value,
     designId: d.finalBannerDesignId,
@@ -734,7 +735,8 @@ function backFromTilpass() {
 function addManualToCartAndCheckout() {
   const reqId = manualDesignRequestId.value
   const size = tilpassBannerSize.value
-  if (!reqId || !size) return
+  const quote = tilpassQuote.value
+  if (!reqId || !size || !quote) return
   // BANNERSH-249: a manual order is ONE cart item — the 495 kr designer fee is
   // bundled on the banner line (server snaps it from the linked DesignRequest)
   // so there is no separate "Designer-tjeneste" line that would otherwise spawn
@@ -746,7 +748,9 @@ function addManualToCartAndCheckout() {
     widthCm: tilpassDesignWidthCm.value,
     heightCm: tilpassDesignHeightCm.value,
     quantity: 1,
-    unitPriceNok: manualBannerPriceNok.value,
+    unitPriceNok: quote.priceNok,
+    originalUnitPriceNok: quote.originalPriceNok,
+    discountPercent: quote.discountPercent,
     eyeletOption: tilpassEyeletOption.value,
     eyeletFeeNok: tilpassEyeletFeeNok.value,
     notes: `Manuelt designet banner — bestilling #${reqId}`,
@@ -1193,7 +1197,7 @@ onBeforeUnmount(() => {
       :tilpass-banner-size="tilpassBannerSize"
       :tilpass-design-width-cm="tilpassDesignWidthCm"
       :tilpass-design-height-cm="tilpassDesignHeightCm"
-      :tilpass-banner-price-nok="tilpassBannerPriceNok"
+      :tilpass-quote="tilpassQuote"
       :tilpass-eyelet-price-nok="tilpassEyeletPriceNok"
       :tilpass-eyelet-option="tilpassEyeletOption"
       :tilpass-eyelet-count="tilpassEyeletCount"

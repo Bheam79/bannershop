@@ -7,7 +7,7 @@
  *   none — all data fetched internally via fetchSizes / fetchPrice.
  */
 import { ref, computed, watch, nextTick } from 'vue'
-import { fetchSizes, fetchPrice } from '@/api/shop'
+import { fetchSizes, fetchPrice, type PriceResponseDto } from '@/api/shop'
 import type { BannerSize, Material } from '@/types'
 
 /**
@@ -26,7 +26,7 @@ export interface MaterialOption {
 export type QualityOption = 'high' | 'good' | 'custom'
 
 export interface OptionPriceState {
-  price: number | null
+  quote: PriceResponseDto | null
   loading: boolean
   comingSoon: boolean
 }
@@ -43,9 +43,10 @@ export function useBannerPricing() {
   const customMaterialGsm = ref<400 | 680>(400)
 
   // Price state for each quality option
-  const option1State = ref<OptionPriceState>({ price: null, loading: false, comingSoon: false })
-  const option2State = ref<OptionPriceState>({ price: null, loading: false, comingSoon: false })
-  const customState = ref<OptionPriceState>({ price: null, loading: false, comingSoon: false })
+  const option1State = ref<OptionPriceState>({ quote: null, loading: false, comingSoon: false })
+  const option2State = ref<OptionPriceState>({ quote: null, loading: false, comingSoon: false })
+  const customState = ref<OptionPriceState>({ quote: null, loading: false, comingSoon: false })
+  const priceRequests = new WeakMap<OptionPriceState, symbol>()
 
   // ── BANNERSH-259: per-material preset options derived from the catalog ────────
   /**
@@ -138,71 +139,25 @@ export function useBannerPricing() {
     return { width: customWidth.value ?? 0, height: customHeight.value ?? 0 }
   })
 
-  // ── Banner-size catalogue helpers ──────────────────────────────────────────
-  /**
-   * BANNERSH-255: picks the cheapest matching pricing rule for the given
-   * (width, height [, materialGsm]) by searching the loaded catalogue. Returns
-   * the rule + the actual widthCm so the cart can persist the chosen rule id.
-   */
-  function pickBannerSize(
-    catalog: BannerSize[],
-    targetWidthCm: number,
-    targetHeightCm: number,
-    materialGsm?: number,
-  ): { size: BannerSize; customWidthCm: number } | null {
-    const matching = catalog.filter(
-      (s) =>
-        s.isActive &&
-        s.minWidthCm <= targetWidthCm && targetWidthCm <= s.maxWidthCm &&
-        s.minHeightCm <= targetHeightCm && targetHeightCm <= s.maxHeightCm &&
-        (materialGsm == null || s.material?.weightGsm === materialGsm),
-    )
-    if (matching.length === 0) return null
-    // BANNERSH-259: prefer currently-available rules — only fall back to
-    // coming-soon when no available rule covers the requested dimensions.
-    const availableMatching = matching.filter((s) => !isComingSoon(s))
-    const candidates = availableMatching.length > 0 ? availableMatching : matching
-    // Estimate price locally so we pick the cheapest. Server confirms via fetchPrice.
-    const priceOf = (s: BannerSize) => {
-      if (s.fixedPrice != null) return s.fixedPrice
-      const pps = s.material?.pricePerSqm ?? 180
-      const area = (targetWidthCm / 100) * (s.pricingHeightCm / 100)
-      return Math.max(area * pps, 399) * (s.pricingMultiplier || 1)
-    }
-    let best = candidates[0]!
-    let bestPrice = priceOf(best)
-    for (const s of candidates.slice(1)) {
-      const p = priceOf(s)
-      if (p < bestPrice) { best = s; bestPrice = p }
-    }
-    return { size: best, customWidthCm: targetWidthCm }
-  }
-
-  function isComingSoon(size: BannerSize): boolean {
-    if (!size.availableFrom) return false
-    return new Date(size.availableFrom) > new Date()
-  }
-
   // ── Price fetching ─────────────────────────────────────────────────────────
   async function computeOptionPrice(
     targetWidth: number,
     targetHeight: number,
     state: OptionPriceState,
-    materialGsm?: number,
+    material: Material,
   ) {
+    const request = Symbol()
+    priceRequests.set(state, request)
     state.loading = true
-    state.price = null
-    state.comingSoon = false
+    state.quote = null
+    state.comingSoon = !!material.availableFrom && new Date(material.availableFrom) > new Date()
     try {
-      const picked = pickBannerSize(sizes.value, targetWidth, targetHeight, materialGsm)
-      if (!picked) { state.price = null; return }
-      state.comingSoon = isComingSoon(picked.size)
-      const resp = await fetchPrice(targetWidth, targetHeight, picked.size.materialId)
-      state.price = resp.priceNok
+      const quote = await fetchPrice(targetWidth, targetHeight, material.id)
+      if (priceRequests.get(state) === request) state.quote = quote
     } catch {
-      state.price = null
+      // A size without a quote keeps the price hidden.
     } finally {
-      state.loading = false
+      if (priceRequests.get(state) === request) state.loading = false
     }
   }
 
@@ -213,10 +168,10 @@ export function useBannerPricing() {
     const opts = materialOptions.value
     await Promise.all([
       opts[0]
-        ? computeOptionPrice(highOptionWidthCm.value, opts[0].heightCm, option1State.value, opts[0].material.weightGsm)
+        ? computeOptionPrice(highOptionWidthCm.value, opts[0].heightCm, option1State.value, opts[0].material)
         : Promise.resolve(),
       opts[1]
-        ? computeOptionPrice(goodOptionWidthCm.value, opts[1].heightCm, option2State.value, opts[1].material.weightGsm)
+        ? computeOptionPrice(goodOptionWidthCm.value, opts[1].heightCm, option2State.value, opts[1].material)
         : Promise.resolve(),
     ])
   }
@@ -224,15 +179,22 @@ export function useBannerPricing() {
   async function refreshCustomPrice() {
     const w = customWidth.value ?? 0
     const h = customHeight.value ?? 0
-    if (!sizesLoaded.value || w <= 0 || h <= 0) { customState.value.price = null; return }
-    await computeOptionPrice(w, h, customState.value, customMaterialGsm.value)
+    const material = materialOptions.value.find(({ material }) => material.weightGsm === customMaterialGsm.value)?.material
+    if (!material || w <= 0 || h <= 0) {
+      priceRequests.delete(customState.value)
+      customState.value.loading = false
+      customState.value.quote = null
+      customState.value.comingSoon = false
+      return
+    }
+    await computeOptionPrice(w, h, customState.value, material)
   }
 
   async function loadSizesAndPricing() {
     try {
       sizes.value = await fetchSizes()
       sizesLoaded.value = true
-      await refreshAllPrices()
+      await Promise.all([refreshAllPrices(), refreshCustomPrice()])
     } catch {
       // Non-critical — prices just won't display
     }
@@ -331,8 +293,6 @@ export function useBannerPricing() {
     highOptionWidthCm,
     goodOptionWidthCm,
     selectedDimensions,
-    pickBannerSize,
-    isComingSoon,
     loadSizesAndPricing,
     refreshAllPrices,
     refreshCustomPrice,

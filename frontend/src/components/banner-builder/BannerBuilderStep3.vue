@@ -6,6 +6,7 @@ import type { DesignRequestDetail, BannerTemplateItem, BannerGenerationHistoryIt
 import type { GenPhase } from '@/composables/banner-builder/useBannerGeneration'
 import type { QualityOption } from '@/composables/banner-builder/useBannerPricing'
 import type { BannerSize, EyeletOption } from '@/types'
+import type { PriceResponseDto } from '@/api/shop'
 import BannerTilpassPanel from './BannerTilpassPanel.vue'
 
 const props = defineProps<{
@@ -71,7 +72,7 @@ const props = defineProps<{
   tilpassBannerSize: BannerSize | null
   tilpassDesignWidthCm: number
   tilpassDesignHeightCm: number
-  tilpassBannerPriceNok: number
+  tilpassQuote: PriceResponseDto | null
   tilpassEyeletPriceNok: number
   tilpassEyeletOption: EyeletOption
   tilpassEyeletCount: number
@@ -561,7 +562,7 @@ function handleReturnToWizardIdle() {
     :tilpassBannerSize="tilpassBannerSize"
     :tilpassDesignWidthCm="tilpassDesignWidthCm"
     :tilpassDesignHeightCm="tilpassDesignHeightCm"
-    :tilpassBannerPriceNok="tilpassBannerPriceNok"
+    :tilpassQuote="tilpassQuote"
     :tilpassEyeletPriceNok="tilpassEyeletPriceNok"
     :tilpassEyeletOption="tilpassEyeletOption"
     @update:tilpassEyeletOption="emit('update:tilpassEyeletOption', $event)"

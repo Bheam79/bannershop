@@ -11,5 +11,6 @@ public class MaterialConfiguration : IEntityTypeConfiguration<Material>
         e.HasKey(x => x.Id);
         e.Property(x => x.Name).HasMaxLength(100).IsRequired();
         e.Property(x => x.PricePerSqm).HasColumnType("decimal(10,2)");
+        e.Property(x => x.DiscountPercent).HasColumnType("decimal(5,2)");
     }
 }

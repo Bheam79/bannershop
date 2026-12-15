@@ -144,6 +144,7 @@ public class AdminSizesController : ControllerBase
             WidthCm = s.Material.WidthCm,
             WeightGsm = s.Material.WeightGsm,
             PricePerSqm = s.Material.PricePerSqm,
+            DiscountPercent = s.Material.DiscountPercent,
             AvailableFrom = s.Material.AvailableFrom
         },
         CalculatedPrice = price,

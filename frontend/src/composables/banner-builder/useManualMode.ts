@@ -9,7 +9,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { createManualRequest } from '@/api/designRequests'
-import { fetchEyeletPriceNok } from '@/api/shop'
+import { fetchEyeletPriceNok, fetchPrice, type PriceResponseDto } from '@/api/shop'
 import { useAuthStore } from '@/stores/auth'
 import type { DesignRequestDetail } from '@/api/designRequests'
 import type { BannerSize, Material } from '@/types'
@@ -34,15 +34,8 @@ interface ManualModeOptions {
   getCustomWidth: () => number | null
   getCustomHeight: () => number | null
   getCustomMaterialGsm: () => 400 | 680
-  /** Provides the sizes catalogue and pickBannerSize helper from useBannerPricing */
+  /** Provides the sizes catalogue from useBannerPricing. */
   getSizes: () => BannerSize[]
-  getSizesLoaded: () => boolean
-  pickBannerSize: (
-    catalog: BannerSize[],
-    widthCm: number,
-    heightCm: number,
-    materialGsm?: number,
-  ) => { size: BannerSize; customWidthCm?: number } | null
   getSelectedDimensions: () => { width: number; height: number }
   /**
    * BANNERSH-281: the catalog-derived list of quality options (`high`/`good`),
@@ -57,7 +50,7 @@ interface ManualModeOptions {
     widthCm: number,
     heightCm: number,
     size: BannerSize,
-    bannerPriceNok: number,
+    quote: PriceResponseDto,
     eyeletPriceNok: number,
   ) => void
   /** State setters for restore */
@@ -82,7 +75,6 @@ export function useManualMode(options: ManualModeOptions) {
   const manualSubmitting = ref(false)
   const manualSubmitError = ref<string | null>(null)
   const manualDesignRequestId = ref<number | null>(null)
-  const manualBannerPriceNok = ref<number>(0)
   const manualDesignPriceNok = ref<number>(MANUAL_DESIGN_FEE_NOK)
   const manualPlaceholderUrl = ref<string | null>(null)
 
@@ -251,6 +243,8 @@ export function useManualMode(options: ManualModeOptions) {
       else if (q === 'good') materialId = matOpts[1]?.material.id
       else materialId = matOpts.find((m) => m.material.weightGsm === options.getCustomMaterialGsm())?.material.id
 
+      const { width, height } = options.getSelectedDimensions()
+      const hasDimensions = width > 0 && height > 0
       const resp = await createManualRequest({
         templateId: options.getTemplateId()!,
         language: options.getLanguage(),
@@ -258,32 +252,20 @@ export function useManualMode(options: ManualModeOptions) {
         personAge: options.getPersonAge() ?? undefined,
         textContent: options.getTextContent().trim(),
         themeDescription: options.getThemeDescription().trim(),
-        aspectRatio: options.getAspectRatioForBackend(),
+        aspectRatio: hasDimensions ? `${width}x${height}` : options.getAspectRatioForBackend(),
         uploadedPhotoBannerDesignId: options.getUploadedPhotoBannerDesignId() ?? undefined,
         materialId,
       })
       manualDesignRequestId.value = resp.designRequestId
-      manualBannerPriceNok.value = resp.bannerPriceNok
       manualDesignPriceNok.value = resp.designPriceNok
 
-      const dims = options.getSelectedDimensions()
-      if (dims.width > 0 && dims.height > 0 && options.getSizesLoaded()) {
-        const picked = options.pickBannerSize(
-          options.getSizes(),
-          dims.width,
-          dims.height,
-          options.getSelectedQuality() === 'custom' ? options.getCustomMaterialGsm() : undefined,
-        )
-        if (picked) {
+      if (hasDimensions) {
+        const quote = await fetchPrice(width, height, materialId).catch(() => null)
+        const size = quote && options.getSizes().find((item) => item.id === quote.sizeId)
+        if (quote && size) {
           let eyeletPrice = 0
           try { eyeletPrice = await fetchEyeletPriceNok() } catch { /* non-critical */ }
-          options.setTilpassState(
-            dims.width,
-            dims.height,
-            picked.size,
-            resp.bannerPriceNok,
-            eyeletPrice,
-          )
+          options.setTilpassState(width, height, size, quote, eyeletPrice)
           return
         }
       }
@@ -308,7 +290,6 @@ export function useManualMode(options: ManualModeOptions) {
     manualSubmitting,
     manualSubmitError,
     manualDesignRequestId,
-    manualBannerPriceNok,
     manualDesignPriceNok,
     manualPlaceholderUrl,
     generatePlaceholderDataUrl,

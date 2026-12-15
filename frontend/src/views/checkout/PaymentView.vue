@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { loadStripe } from '@stripe/stripe-js'
 import type { Stripe, StripeCardElement } from '@stripe/stripe-js'
@@ -7,6 +7,8 @@ import { useCartStore } from '@/stores/cart'
 import { useCheckoutStore } from '@/stores/checkout'
 import { useAuthStore } from '@/stores/auth'
 import { createOrderDraft, mockPayOrder, retryOrderPayment } from '@/api/orders'
+import type { OrderDraftResponse } from '@/api/orders'
+import BannerPrice from '@/components/BannerPrice.vue'
 import { formatNok } from '@/utils/format'
 import { STANDARD_DELIVERY_TIME } from '@/utils/delivery'
 
@@ -14,6 +16,7 @@ const router = useRouter()
 const cart = useCartStore()
 const checkout = useCheckoutStore()
 const auth = useAuthStore()
+const loadingPrices = ref(true)
 
 // ── Guard: redirect if no address set, cart is empty, or not logged in ────────
 onMounted(async () => {
@@ -25,7 +28,9 @@ onMounted(async () => {
     router.replace('/login?redirect=/checkout/payment')
     return
   }
-  await initStripe()
+  await cart.refreshBannerPrices()
+  if (total.value > 0) await initStripe()
+  loadingPrices.value = false
 })
 
 // ── Stripe ───────────────────────────────────────────────────────────────────
@@ -114,6 +119,32 @@ onBeforeUnmount(() => {
 const processing = ref(false)
 const paymentError = ref<string | null>(null)
 const apiError = ref<string | null>(null)
+const priceChanged = ref(false)
+
+function createCheckoutDraft() {
+  return createOrderDraft({
+    deliveryType: checkout.deliveryType,
+    customerPhone: checkout.customerPhone,
+    shippingAddress: checkout.deliveryType !== 'Pickup' ? {
+      line1: checkout.address.line1,
+      postalCode: checkout.address.postalCode,
+      city: checkout.address.city,
+      country: 'NO',
+    } : undefined,
+    packingMode: checkout.packingMode,
+    items: cart.items.map((item) => ({
+      bannerSizeId: item.bannerSizeId ?? undefined,
+      materialId: item.materialId ?? undefined,
+      widthCm: item.widthCm,
+      heightCm: item.heightCm,
+      quantity: item.quantity,
+      notes: item.notes ?? undefined,
+      eyeletOption: item.eyeletOption,
+      bannerDesignId: item.designId ?? undefined,
+      designRequestId: item.designRequestId ?? undefined,
+    })),
+  })
+}
 
 // ── Mock-payment modal (shown when Stripe is not configured) ──────────────────
 // BANNERSH-182: previously this path
@@ -167,33 +198,7 @@ async function confirmMockPayment() {
       ) {
         mockOrderId.value = checkout.draftOrderId
       } else {
-        const resp = await createOrderDraft({
-          deliveryType: checkout.deliveryType,
-          customerPhone: checkout.customerPhone,
-          shippingAddress: checkout.deliveryType !== 'Pickup' ? {
-            line1: checkout.address.line1,
-            postalCode: checkout.address.postalCode,
-            city: checkout.address.city,
-            country: 'NO',
-          } : undefined,
-          packingMode: checkout.packingMode,
-          // BANNERSH-249: manual designer fee is bundled server-side into the
-          // linked banner item's LineTotalNok (no separate fee-only line).
-          items: cart.items.map((item) => ({
-            // BANNERSH-255: items now carry actual width/height + optional
-            // material/size hints; the server picks the cheapest matching rule
-            // when bannerSizeId is omitted.
-            bannerSizeId: item.bannerSizeId ?? undefined,
-            materialId: item.materialId ?? undefined,
-            widthCm: item.widthCm,
-            heightCm: item.heightCm,
-            quantity: item.quantity,
-            notes: item.notes ?? undefined,
-            eyeletOption: item.eyeletOption,
-            bannerDesignId: item.designId ?? undefined,
-            designRequestId: item.designRequestId ?? undefined,
-          })),
-        })
+        const resp = await createCheckoutDraft()
         mockOrderId.value = resp.orderId
         checkout.setDraftOrder(resp.orderId, currentCartHash)
       }
@@ -238,10 +243,13 @@ async function confirmMockPayment() {
 }
 
 // ── Price calculations (mirror of CheckoutView) ───────────────────────────────
-const subtotal = computed(() => cart.subtotal)
-const shippingCost = computed(() => checkout.shippingCostNok)
-const expressFee = computed(() => checkout.expressFeeNok)
-const total = computed(() => subtotal.value + shippingCost.value + expressFee.value)
+const draftBreakdown = ref<OrderDraftResponse['breakdown'] | null>(null)
+const draftTotal = ref<number | null>(null)
+const subtotal = computed(() => draftBreakdown.value?.itemsSubtotalNok ?? cart.subtotal)
+const shippingCost = computed(() => draftBreakdown.value?.shippingCostNok ?? checkout.shippingCostNok)
+const expressFee = computed(() => draftBreakdown.value?.expressFeeNok ?? checkout.expressFeeNok)
+const aiActivationFee = computed(() => draftBreakdown.value?.aiActivationFeeNok ?? 0)
+const total = computed(() => draftTotal.value ?? subtotal.value + shippingCost.value + expressFee.value)
 const vatAmount = computed(() => total.value * 0.2)
 
 
@@ -260,9 +268,10 @@ const payClientSecret = ref<string | null>(null)
 
 // ── Submit payment ────────────────────────────────────────────────────────────
 async function pay() {
-  if (processing.value) return
+  if (processing.value || loadingPrices.value) return
   paymentError.value = null
   apiError.value = null
+  priceChanged.value = false
 
   processing.value = true
 
@@ -274,59 +283,36 @@ async function pay() {
   //    and every PaymentView mount silently created another draft row.
   if (payOrderId.value == null || payClientSecret.value == null) {
     const currentCartHash = cart.cartHash
+    const displayedTotal = Number(total.value.toFixed(2))
     try {
-      if (
+      const reuseDraft =
         checkout.draftOrderId != null &&
         checkout.draftCartHash === currentCartHash
-      ) {
-        // (b) Reuse the persisted draft. retryOrderPayment returns alreadyPaid=true
-        //     if the user has already completed payment in a previous tab — in that
-        //     case clear the cart and route to the confirmation page.
-        const resp = await retryOrderPayment(checkout.draftOrderId)
-        if (resp.alreadyPaid || resp.clientSecret == null) {
-          cart.clear()
-          checkout.clear()
-          router.push(`/checkout/confirmation/${resp.orderId}`)
-          return
+      const resp = reuseDraft && checkout.draftOrderId != null
+        ? await retryOrderPayment(checkout.draftOrderId)
+        : await createCheckoutDraft()
+
+      if (('alreadyPaid' in resp && resp.alreadyPaid) || (resp.totalNok === 0 && !resp.clientSecret)) {
+        cart.clear()
+        checkout.clear()
+        router.push(`/checkout/confirmation/${resp.orderId}`)
+        return
+      }
+      if (!resp.clientSecret) throw new Error('Betalingsinformasjon mangler. Prøv igjen.')
+
+      payOrderId.value = resp.orderId
+      payClientSecret.value = resp.clientSecret
+      checkout.setDraftOrder(resp.orderId, currentCartHash)
+      draftTotal.value = resp.totalNok
+      if ('breakdown' in resp) draftBreakdown.value = resp.breakdown
+      if (resp.totalNok !== displayedTotal) {
+        priceChanged.value = true
+        if (!stripeReady.value) {
+          await nextTick()
+          await initStripe()
         }
-        payOrderId.value = resp.orderId
-        payClientSecret.value = resp.clientSecret
-      } else {
-        // (c) Fresh draft. Persist the id + cart hash so a subsequent mount
-        //     (browser back, cart edit, etc.) reuses this Order instead of
-        //     spawning a duplicate.
-        const resp = await createOrderDraft({
-          deliveryType: checkout.deliveryType,
-          customerPhone: checkout.customerPhone,
-          shippingAddress: checkout.deliveryType !== 'Pickup' ? {
-            line1: checkout.address.line1,
-            postalCode: checkout.address.postalCode,
-            city: checkout.address.city,
-            country: 'NO',
-          } : undefined,
-          packingMode: checkout.packingMode,
-          // BANNERSH-249: the manual designer fee is bundled server-side into the
-          // linked banner item's LineTotalNok (no separate fee-only line), so we
-          // only send items that have a banner size. The designRequestId is passed
-          // through so the server can resolve the per-DR fee + design preview.
-          items: cart.items.map((item) => ({
-            // BANNERSH-255: items now carry actual width/height + optional
-            // material/size hints; the server picks the cheapest matching rule
-            // when bannerSizeId is omitted.
-            bannerSizeId: item.bannerSizeId ?? undefined,
-            materialId: item.materialId ?? undefined,
-            widthCm: item.widthCm,
-            heightCm: item.heightCm,
-            quantity: item.quantity,
-            notes: item.notes ?? undefined,
-            eyeletOption: item.eyeletOption,
-            bannerDesignId: item.designId ?? undefined,
-            designRequestId: item.designRequestId ?? undefined,
-          })),
-        })
-        payOrderId.value = resp.orderId
-        payClientSecret.value = resp.clientSecret
-        checkout.setDraftOrder(resp.orderId, currentCartHash)
+        processing.value = false
+        return
       }
     } catch (err: unknown) {
       const e = err as { response?: { data?: { error?: string } }; message?: string }
@@ -444,15 +430,15 @@ async function pay() {
         <!-- Card payment -->
         <section class="panel">
           <h2 class="section-title">
-            Kortbetaling
-            <span class="stripe-badge">
+            {{ total > 0 ? 'Kortbetaling' : 'Bekreft bestilling' }}
+            <span v-if="total > 0" class="stripe-badge">
               <i class="fa-solid fa-lock"></i>
               Sikret av Stripe
             </span>
           </h2>
 
           <!-- Stripe not configured warning -->
-          <div v-if="stripeError" class="alert-warn">
+          <div v-if="total > 0 && stripeError" class="alert-warn">
             <i class="fa-solid fa-triangle-exclamation"></i>
             <div>
               <strong>Stripe ikke tilgjengelig:</strong> {{ stripeError }}
@@ -464,14 +450,14 @@ async function pay() {
           </div>
 
           <!-- Error from order-creation during mock pay -->
-          <div v-if="stripeError && apiError" class="alert-error" style="margin-top:0.75rem">
+          <div v-if="apiError" class="alert-error" style="margin-top:0.75rem">
             <i class="fa-solid fa-circle-exclamation"></i>
             {{ apiError }}
           </div>
 
-          <template v-else>
+          <template v-if="total === 0 || !stripeError">
             <!-- Card element mount point -->
-            <div class="card-field-wrap">
+            <div v-if="total > 0" class="card-field-wrap">
               <label class="field-label">
                 <i class="fa-solid fa-credit-card"></i>
                 Kortdetaljer
@@ -486,24 +472,22 @@ async function pay() {
               </p>
             </div>
 
-            <!-- API / network error -->
-            <div v-if="apiError" class="alert-error">
-              <i class="fa-solid fa-circle-exclamation"></i>
-              {{ apiError }}
-            </div>
+            <p v-if="priceChanged" class="alert-warn" role="status">
+              Ordrebeløpet er oppdatert. Kontroller summen før du betaler.
+            </p>
 
             <button
               type="button"
-              :disabled="processing || !stripeReady"
+              :disabled="processing || loadingPrices || (total > 0 && !stripeReady)"
               class="btn btn-primary btn-pay"
               @click="pay"
             >
               <i v-if="processing" class="fa-solid fa-circle-notch fa-spin"></i>
               <i v-else class="fa-solid fa-lock"></i>
-              <span>{{ processing ? 'Behandler…' : `Betal ${formatNok(total)}` }}</span>
+              <span>{{ processing ? 'Behandler…' : total === 0 ? 'Bekreft bestilling' : `Betal ${formatNok(total, 2)}` }}</span>
             </button>
 
-            <p class="secure-note">
+            <p v-if="total > 0" class="secure-note">
               <i class="fa-solid fa-shield-halved"></i>
               Betalingen er kryptert og håndteres av Stripe. Vi lagrer ikke kortinformasjon.
             </p>
@@ -526,14 +510,18 @@ async function pay() {
                 <div class="item-name">{{ item.bannerSizeName }}</div>
                 <div class="item-sub">{{ item.quantity }} stk</div>
               </div>
-              <div class="item-price">{{ formatNok(item.unitPriceNok * item.quantity) }}</div>
+              <div class="item-price">
+                <BannerPrice :price="item.unitPriceNok * item.quantity"
+                  :original-price="item.originalUnitPriceNok == null ? null : item.originalUnitPriceNok * item.quantity"
+                  :discount-percent="item.discountPercent" />
+              </div>
             </li>
           </ul>
 
           <dl class="summary-list">
             <div class="summary-row">
               <dt class="summary-label">Varer</dt>
-              <dd class="summary-value">{{ formatNok(subtotal) }}</dd>
+              <dd class="summary-value">{{ formatNok(subtotal, 2) }}</dd>
             </div>
             <div class="summary-row">
               <dt class="summary-label">Frakt</dt>
@@ -543,10 +531,14 @@ async function pay() {
               <dt class="summary-label">Ekspressgebyr</dt>
               <dd class="summary-value">{{ formatNok(expressFee) }}</dd>
             </div>
+            <div v-if="aiActivationFee > 0" class="summary-row">
+              <dt class="summary-label">AI-aktivering</dt>
+              <dd class="summary-value">{{ formatNok(aiActivationFee, 2) }}</dd>
+            </div>
             <div class="summary-divider">
               <div class="summary-row summary-row--total">
                 <dt>Totalt inkl. MVA</dt>
-                <dd class="summary-total-price">{{ formatNok(total) }}</dd>
+                <dd class="summary-total-price">{{ formatNok(total, 2) }}</dd>
               </div>
               <div class="summary-row">
                 <dt class="summary-faint">Herav MVA (25%)</dt>

@@ -354,16 +354,24 @@ public class OrderService : IOrderService
         if (ownedDesignRequests.Count > 0)
             await _db.SaveChangesAsync(ct);
 
-        // ── Create PaymentIntent ──
-        var intent = await _stripe.CreatePaymentIntentAsync(order.Id, userId, total, ct);
-        order.StripePaymentIntentId = intent.PaymentIntentId;
-        await _db.SaveChangesAsync(ct);
+        var clientSecret = string.Empty;
+        if (total == 0m)
+        {
+            await MarkPaidAsync(string.Empty, order.Id, ct);
+        }
+        else
+        {
+            var intent = await _stripe.CreatePaymentIntentAsync(order.Id, userId, total, ct);
+            order.StripePaymentIntentId = intent.PaymentIntentId;
+            clientSecret = intent.ClientSecret;
+            await _db.SaveChangesAsync(ct);
+        }
 
         return new CreateOrderDraftResult(
             Success: true,
             Error: null,
             OrderId: order.Id,
-            ClientSecret: intent.ClientSecret,
+            ClientSecret: clientSecret,
             TotalNok: total,
             Breakdown: new OrderPriceBreakdownDto
             {
@@ -538,6 +546,12 @@ public class OrderService : IOrderService
         }
         if (order.Status is not (OrderStatus.Draft or OrderStatus.PendingPayment))
             return RetryPaymentResult.Fail($"Order in status {order.Status} cannot be retried.");
+
+        if (order.TotalNok == 0m)
+        {
+            await MarkPaidAsync(string.Empty, order.Id, ct);
+            return new RetryPaymentResult(true, null, order.Id, ClientSecret: null, TotalNok: 0m, AlreadyPaid: true);
+        }
 
         // Try to reuse the existing PaymentIntent first — its client_secret is still
         // valid for any retryable status (requires_payment_method etc.). If we get

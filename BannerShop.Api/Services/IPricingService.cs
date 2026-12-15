@@ -14,21 +14,21 @@ public interface IPricingService
     /// <see cref="BannerSize.PricingMultiplier"/>; the actual dimensions come from
     /// the caller (no more <c>IsCustomWidth/IsCustomHeight</c> branches).
     /// </summary>
-    /// <remarks>BANNERSH-318: includes the active sitewide promotion discount, if any.</remarks>
+    /// <remarks>Uses the larger of the material discount and the active sitewide promotion.</remarks>
     Task<decimal> CalculatePriceAsync(BannerSize rule, int widthCm, int heightCm);
 
     /// <summary>
-    /// Same as <see cref="CalculatePriceAsync"/> but ignores any active promotion —
-    /// the undiscounted list price, used by the admin size catalogue.
+    /// Computes the undiscounted list price for the admin size catalogue.
     /// </summary>
     Task<decimal> CalculateListPriceAsync(BannerSize rule, int widthCm, int heightCm);
 
     /// <summary>
     /// Finds the cheapest matching pricing rule for the given banner dimensions
-    /// (and optionally a material).  Returns <c>null</c> when no rule covers the
+    /// (optionally restricted to a material or a particular rule). Returns <c>null</c> when no rule covers the
     /// requested dimensions.
     /// </summary>
-    Task<PriceMatch?> FindCheapestAsync(int widthCm, int heightCm, int? materialId = null, CancellationToken ct = default);
+    Task<PriceMatch?> FindCheapestAsync(int widthCm, int heightCm, int? materialId = null,
+        CancellationToken ct = default, int? sizeId = null);
 
     /// <summary>
     /// Calculate the total eyelet (malje) addon fee for a single banner of the given dimensions.
@@ -49,8 +49,7 @@ public interface IPricingService
 
 /// <summary>
 /// Result of <see cref="IPricingService.FindCheapestAsync"/> — the winning rule + its computed price.
-/// BANNERSH-318: when a sitewide promotion is active <see cref="PriceNok"/> is discounted and
-/// <see cref="ListPriceNok"/> holds the undiscounted price (null when no promotion applies).
+/// When a discount applies, <see cref="ListPriceNok"/> holds the undiscounted price.
 /// </summary>
 public sealed record PriceMatch(BannerSize Rule, decimal PriceNok, decimal? ListPriceNok = null, decimal DiscountPercent = 0m);
 

@@ -320,6 +320,8 @@ async function reorder() {
         heightCm: design.selectedHeightCm,
         quantity: 1,
         unitPriceNok: priceResp.priceNok,
+        originalUnitPriceNok: priceResp.originalPriceNok,
+        discountPercent: priceResp.discountPercent,
         eyeletOption: 'None',
         eyeletFeeNok: 0,
         designId: request.value.finalBannerDesignId,

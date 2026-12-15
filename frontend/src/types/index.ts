@@ -6,6 +6,7 @@ export interface Material {
   widthCm: number
   weightGsm: number
   pricePerSqm: number
+  discountPercent: number
   availableFrom: string | null
 }
 
@@ -186,6 +187,8 @@ export interface CartItem {
   quantity: number
   /** Base banner price per unit (excl. eyelets). */
   unitPriceNok: number
+  originalUnitPriceNok?: number | null
+  discountPercent?: number
   /** Eyelet finishing option chosen by the customer. */
   eyeletOption: EyeletOption
   /** Eyelet fee per unit (count × price_per_eyelet), pre-computed client-side for display. */

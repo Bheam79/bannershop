@@ -3,10 +3,11 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
-import { fetchMaterials, fetchSizes, fetchPrice, fetchEyeletPriceNok } from '@/api/shop'
+import { fetchMaterials, fetchSizes, fetchPrice, fetchEyeletPriceNok, type PriceResponseDto } from '@/api/shop'
 import type { BannerSize, Material, CartItem, EyeletOption } from '@/types'
 import { countEyelets } from '@/types'
 import UploadZone from '@/components/banner-builder/UploadZone.vue'
+import BannerPrice from '@/components/BannerPrice.vue'
 import EyeletPreview from '@/components/shop/EyeletPreview.vue'
 import { getBannerDesign, rotateBanner, setBannerHeight, generateBannerPreview } from '@/api/bannerBuilder'
 import type { UploadResponse } from '@/api/bannerBuilder'
@@ -254,43 +255,33 @@ const eyeletCount = computed(() =>
 const eyeletFeePerUnit = computed(() => eyeletCount.value * eyeletPriceNok.value)
 
 // ── Pricing ───────────────────────────────────────────────────────────────────
-const customPriceNok = ref<number | null>(null)
-const matchedSizeId = ref<number | null>(null)
+const quote = ref<PriceResponseDto | null>(null)
+const customPriceNok = computed(() => quote.value?.priceNok ?? null)
 const priceLoading = ref<boolean>(false)
 const priceError = ref<string | null>(null)
 
-async function refreshPrice() {
-  const mat = selectedMaterial.value
-  if (!design.value || !mat || !computedWidthCm.value || !heightCm.value) {
-    customPriceNok.value = null
-    matchedSizeId.value = null
-    return
-  }
-  priceLoading.value = true
+watch([design, computedWidthCm, heightCm, selectedMaterial], ([banner, width, height, material], _, onCleanup) => {
+  quote.value = null
   priceError.value = null
-  try {
-    const resp = await fetchPrice(computedWidthCm.value, heightCm.value, mat.id)
-    customPriceNok.value = resp.priceNok
-    matchedSizeId.value = resp.sizeId
-  } catch (e: unknown) {
-    const ex = e as { response?: { data?: { error?: string } }; message?: string }
-    priceError.value = ex.response?.data?.error || ex.message || 'Kunne ikke beregne pris.'
-    customPriceNok.value = null
-    matchedSizeId.value = null
-  } finally {
-    priceLoading.value = false
-  }
-}
+  priceLoading.value = !!(banner && width && height && material)
+  if (!banner || !width || !height || !material) return
 
-let priceTimer: ReturnType<typeof setTimeout> | null = null
-watch([computedWidthCm, heightCm, selectedMaterial], () => {
-  if (!design.value) return
-  priceLoading.value = true
-  if (priceTimer) clearTimeout(priceTimer)
-  priceTimer = setTimeout(async () => {
-    await refreshPrice()
-    priceLoading.value = false
+  let active = true
+  const timer = setTimeout(async () => {
+    try {
+      const price = await fetchPrice(width, height, material.id)
+      if (active) quote.value = price
+    } catch (error: unknown) {
+      const failure = error as { response?: { data?: { error?: string } }; message?: string }
+      if (active) priceError.value = failure.response?.data?.error || failure.message || 'Kunne ikke beregne pris.'
+    } finally {
+      if (active) priceLoading.value = false
+    }
   }, 300)
+  onCleanup(() => {
+    active = false
+    clearTimeout(timer)
+  })
 })
 
 const lineTotal = computed(() =>
@@ -318,16 +309,18 @@ function onUploaded(resp: UploadResponse) {
 
 // ── Add to cart + checkout ────────────────────────────────────────────────────
 function addToCartAndCheckout() {
-  if (!design.value || !selectedMaterial.value || customPriceNok.value == null) return
+  if (!design.value || !selectedMaterial.value || !quote.value) return
 
   const item: CartItem = {
-    bannerSizeId: matchedSizeId.value ?? null,
+    bannerSizeId: quote.value.sizeId,
     bannerSizeName: `Egen design ${computedWidthCm.value} × ${heightCm.value} cm`,
     materialId: selectedMaterial.value.id,
     widthCm: computedWidthCm.value,
     heightCm: heightCm.value,
     quantity: qty.value,
-    unitPriceNok: customPriceNok.value,
+    unitPriceNok: quote.value.priceNok,
+    originalUnitPriceNok: quote.value.originalPriceNok,
+    discountPercent: quote.value.discountPercent,
     eyeletOption: eyeletOption.value,
     eyeletFeeNok: eyeletFeePerUnit.value,
     designId: design.value.designId,
@@ -767,7 +760,8 @@ onMounted(async () => {
               <span style="color:var(--muted)">Bannerpris</span>
               <span style="color:var(--text);font-weight:500">
                 <span v-if="priceLoading" style="color:var(--faint)">Beregner…</span>
-                <span v-else-if="customPriceNok != null">{{ formatNok(customPriceNok) }}</span>
+                <BannerPrice v-else-if="quote" :price="quote.priceNok"
+                  :original-price="quote.originalPriceNok" :discount-percent="quote.discountPercent" />
                 <span v-else style="color:var(--faint)">–</span>
               </span>
             </div>
@@ -787,7 +781,7 @@ onMounted(async () => {
             >
               <span style="font-weight:700;color:var(--text)">Delsum</span>
               <span style="font-weight:800;color:var(--accent)">
-                <span v-if="customPriceNok != null">{{ formatNok(lineTotal) }}</span>
+                <span v-if="customPriceNok != null">{{ formatNok(lineTotal, 2) }}</span>
                 <span v-else style="color:var(--faint)">–</span>
               </span>
             </div>

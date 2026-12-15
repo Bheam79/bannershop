@@ -454,4 +454,27 @@ public class PricingServiceTests
         results[0].UnitPriceNok.Should().Be(400m);
         results[0].EyeletFeeNok.Should().Be(40m);
     }
+
+    [Fact]
+    public async Task FindCheapest_MaterialDiscountRanksByFinalPriceAndKeepsPinnedRule()
+    {
+        var (service, db) = CreateSeeded();
+        var regular = DbHelper.MakeMaterial(id: 1);
+        var discounted = DbHelper.MakeMaterial(id: 2);
+        discounted.DiscountPercent = 22.5m;
+        db.BannerSizes.AddRange(
+            DbHelper.MakeSizeRule(11, regular, 1, 500, 1, 500, pricingHeight: 150, fixedPrice: 700m),
+            DbHelper.MakeSizeRule(12, discounted, 1, 500, 1, 500, pricingHeight: 150, fixedPrice: 800m));
+        await db.SaveChangesAsync();
+
+        var match = await service.FindCheapestAsync(300, 150);
+        var pinned = await service.FindCheapestAsync(300, 150, sizeId: 11);
+
+        match!.Rule.Id.Should().Be(12);
+        match.PriceNok.Should().Be(620m);
+        match.ListPriceNok.Should().Be(800m);
+        match.DiscountPercent.Should().Be(22.5m);
+        pinned!.PriceNok.Should().Be(700m);
+        pinned.ListPriceNok.Should().BeNull();
+    }
 }

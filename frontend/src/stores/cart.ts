@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { fetchPrice } from '@/api/shop'
 import type { CartItem, DeliveryType } from '@/types'
 
 // BANNERSH-249: stable hash of the cart contents used by the checkout store to
@@ -53,6 +54,19 @@ export const useCartStore = defineStore('cart', () => {
     items.value.reduce((sum, item) => sum + item.quantity, 0)
   )
 
+  async function refreshBannerPrices() {
+    await Promise.all(items.value.map(async (item) => {
+      try {
+        const quote = await fetchPrice(item.widthCm, item.heightCm, item.materialId, item.bannerSizeId ?? undefined)
+        item.unitPriceNok = quote.priceNok
+        item.originalUnitPriceNok = quote.originalPriceNok
+        item.discountPercent = quote.discountPercent
+      } catch {
+        // Keep the displayed quote until checkout can validate the line again.
+      }
+    }))
+  }
+
   function addItem(item: CartItem) {
     items.value.push(item)
   }
@@ -92,6 +106,7 @@ export const useCartStore = defineStore('cart', () => {
     total,
     itemCount,
     cartHash,
+    refreshBannerPrices,
     addItem,
     removeItem,
     updateQuantity,

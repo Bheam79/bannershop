@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { OptionPriceState, QualityOption } from '@/composables/banner-builder/useBannerPricing'
-import { formatNok } from '@/utils/format'
+import BannerPrice from '@/components/BannerPrice.vue'
 
 const props = defineProps<{
   option1State: OptionPriceState
@@ -63,9 +63,8 @@ const localCustomHeight = computed({
           <template v-if="option1State.loading || !aiImageNaturalRatio">
             <i class="fa-solid fa-circle-notch fa-spin" style="font-size:11px"></i>
           </template>
-          <template v-else-if="option1State.price !== null">
-            {{ formatNok(option1State.price) }}
-          </template>
+          <BannerPrice v-else-if="option1State.quote" :price="option1State.quote.priceNok"
+            :original-price="option1State.quote.originalPriceNok" :discount-percent="option1State.quote.discountPercent" />
           <template v-else>–</template>
         </div>
       </button>
@@ -89,9 +88,8 @@ const localCustomHeight = computed({
           <template v-if="option2State.loading || !aiImageNaturalRatio">
             <i class="fa-solid fa-circle-notch fa-spin" style="font-size:11px"></i>
           </template>
-          <template v-else-if="option2State.price !== null">
-            {{ formatNok(option2State.price) }}
-          </template>
+          <BannerPrice v-else-if="option2State.quote" :price="option2State.quote.priceNok"
+            :original-price="option2State.quote.originalPriceNok" :discount-percent="option2State.quote.discountPercent" />
           <template v-else>–</template>
         </div>
       </button>
@@ -111,9 +109,8 @@ const localCustomHeight = computed({
           <template v-if="customState.loading">
             <i class="fa-solid fa-circle-notch fa-spin" style="font-size:11px"></i>
           </template>
-          <template v-else-if="customState.price !== null">
-            {{ formatNok(customState.price) }}
-          </template>
+          <BannerPrice v-else-if="customState.quote" :price="customState.quote.priceNok"
+            :original-price="customState.quote.originalPriceNok" :discount-percent="customState.quote.discountPercent" />
           <template v-else>–</template>
         </div>
       </button>

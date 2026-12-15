@@ -55,6 +55,7 @@ export interface OrderDraftResponse {
     itemsSubtotalNok: number
     shippingCostNok: number
     expressFeeNok: number
+    aiActivationFeeNok: number
     totalNok: number
   }
 }

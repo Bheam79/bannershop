@@ -2,6 +2,8 @@
 import type { BannerSize, EyeletOption } from '@/types'
 import { countEyelets } from '@/types'
 import EyeletPreview from '@/components/shop/EyeletPreview.vue'
+import BannerPrice from '@/components/BannerPrice.vue'
+import type { PriceResponseDto } from '@/api/shop'
 import { formatNok } from '@/utils/format'
 
 const props = defineProps<{
@@ -11,7 +13,7 @@ const props = defineProps<{
   tilpassBannerSize: BannerSize | null
   tilpassDesignWidthCm: number
   tilpassDesignHeightCm: number
-  tilpassBannerPriceNok: number
+  tilpassQuote: PriceResponseDto | null
   tilpassEyeletPriceNok: number
   tilpassEyeletOption: EyeletOption
   tilpassEyeletCount: number
@@ -45,7 +47,7 @@ const emit = defineEmits<{
       Henter pris…
     </div>
 
-    <template v-else-if="tilpassBannerSize">
+    <template v-else-if="tilpassBannerSize && tilpassQuote">
       <!-- Banner price summary -->
       <div class="bb-panel" style="display:grid;gap:14px">
         <div>
@@ -56,7 +58,8 @@ const emit = defineEmits<{
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;font-size:15px;padding-top:8px;border-top:1px solid var(--line-soft)">
           <span style="color:var(--muted)">Bannerpris</span>
-          <span style="color:var(--text);font-weight:600">{{ formatNok(tilpassBannerPriceNok) }}</span>
+          <BannerPrice :price="tilpassQuote.priceNok" :original-price="tilpassQuote.originalPriceNok"
+            :discount-percent="tilpassQuote.discountPercent" style="color:var(--text);font-weight:600" />
         </div>
       </div>
 
@@ -123,7 +126,7 @@ const emit = defineEmits<{
         </div>
         <div style="display:flex;justify-content:space-between;font-size:14.5px">
           <span style="color:var(--muted)">Bannerpris</span>
-          <span style="color:var(--text);font-weight:500">{{ formatNok(tilpassBannerPriceNok) }}</span>
+          <span style="color:var(--text);font-weight:500">{{ formatNok(tilpassQuote.priceNok, 2) }}</span>
         </div>
         <div v-if="tilpassEyeletFeeNok > 0" style="display:flex;justify-content:space-between;font-size:14.5px">
           <span style="color:var(--muted)">Maljer ({{ tilpassEyeletCount }} stk)</span>
@@ -131,7 +134,7 @@ const emit = defineEmits<{
         </div>
         <div style="display:flex;justify-content:space-between;font-size:17px;padding-top:10px;border-top:1px solid var(--line-soft)">
           <span style="font-weight:700;color:var(--text)">Sum</span>
-          <span style="font-weight:800;color:var(--accent)">{{ formatNok(tilpassTotalNok) }}</span>
+          <span style="font-weight:800;color:var(--accent)">{{ formatNok(tilpassTotalNok, 2) }}</span>
         </div>
         <p style="font-size:13px;color:var(--faint);margin:0">
           Frakt og eventuelt ekspressgebyr beregnes i kassen.

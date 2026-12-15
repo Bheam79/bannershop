@@ -60,19 +60,20 @@ public class SizesController : ControllerBase
     // ── GET /api/sizes/price?widthCm=X&heightCm=Y[&materialId=Z] ──────────────
     /// <summary>
     /// Finds the cheapest matching pricing rule for the requested banner dimensions.
-    /// Returns 404 when no rule covers the requested (width × height [× material]).
+    /// Pass a material ID to quote that material or a size ID to reprice a cart line.
     /// </summary>
     [HttpGet("price")]
     public async Task<IActionResult> GetPrice(
         [FromQuery] int widthCm,
         [FromQuery] int heightCm,
         [FromQuery] int? materialId = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        [FromQuery] int? sizeId = null)
     {
         if (widthCm <= 0 || heightCm <= 0)
             return BadRequest(new { error = "widthCm and heightCm must be positive." });
 
-        var match = await _pricing.FindCheapestAsync(widthCm, heightCm, materialId, ct);
+        var match = await _pricing.FindCheapestAsync(widthCm, heightCm, materialId, ct, sizeId);
         if (match is null)
             return NotFound(new { error = "No matching banner size rule for the requested dimensions." });
 
@@ -112,6 +113,7 @@ public class SizesController : ControllerBase
             WidthCm = s.Material.WidthCm,
             WeightGsm = s.Material.WeightGsm,
             PricePerSqm = s.Material.PricePerSqm,
+            DiscountPercent = s.Material.DiscountPercent,
             AvailableFrom = s.Material.AvailableFrom
         },
         CalculatedPrice = price,

@@ -45,7 +45,7 @@ const STANDARD_WIDTH_CM = 267
 const STANDARD_HEIGHT_CM = 150
 /** Resolved from the pricing API on mount — matches the calculator exactly. */
 const fromPrice = ref<number | null>(null)
-/** BANNERSH-318: undiscounted "from price" while a sitewide promotion runs. */
+/** Undiscounted price for the quoted banner. */
 const fromPriceOriginal = ref<number | null>(null)
 
 /* ── Sitewide promotion (BANNERSH-318) ──────────────────────── */

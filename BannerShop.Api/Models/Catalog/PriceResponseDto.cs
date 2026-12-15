@@ -14,8 +14,8 @@ public class PriceResponseDto
     /// <summary>Material ID that won the cheapest match (useful when caller didn't pin one).</summary>
     public int MaterialId { get; set; }
     public decimal PriceNok { get; set; }
-    /// <summary>BANNERSH-318: undiscounted price when a sitewide promotion is active, else null.</summary>
+    /// <summary>Undiscounted price when a discount applies, otherwise null.</summary>
     public decimal? OriginalPriceNok { get; set; }
-    /// <summary>BANNERSH-318: active promotion discount % (0 when none).</summary>
+    /// <summary>Percentage applied to the banner price.</summary>
     public decimal DiscountPercent { get; set; }
 }

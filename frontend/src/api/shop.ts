@@ -22,30 +22,32 @@ export async function fetchSizes(): Promise<BannerSize[]> {
   return data
 }
 
-interface PriceResponseDto {
+export interface PriceResponseDto {
   sizeId: number
   widthCm: number
   heightCm: number
   materialId: number
   priceNok: number
-  /** BANNERSH-318: undiscounted price while a sitewide promotion is active, else null. */
+  /** Undiscounted price when a discount applies. */
   originalPriceNok?: number | null
-  /** BANNERSH-318: active promotion discount % (0 when none). */
+  /** Percentage applied to the banner price. */
   discountPercent?: number
 }
 
 /**
  * Looks up the cheapest matching pricing rule for the given banner dimensions.
- * Optionally pin to a specific material. Returns the resolved size id alongside
+ * Optionally pin to a specific material or rule. Returns the resolved size id alongside
  * the price so callers can persist the chosen rule on the cart line.
  */
 export async function fetchPrice(
   widthCm: number,
   heightCm: number,
   materialId?: number,
+  sizeId?: number,
 ): Promise<PriceResponseDto> {
   const params: Record<string, number> = { widthCm, heightCm }
   if (materialId) params.materialId = materialId
+  if (sizeId) params.sizeId = sizeId
   const { data } = await apiClient.get<PriceResponseDto>('/sizes/price', { params })
   return data
 }
