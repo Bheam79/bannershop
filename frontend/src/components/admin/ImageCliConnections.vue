@@ -11,6 +11,20 @@ interface Status {
   userCode: string | null
   error: string | null
   loginMethod: 'device' | 'oauth'
+  health: 'unchecked' | 'healthy' | 'reauthRequired' | 'unavailable'
+  checkedAtUtc: string | null
+}
+const healthLabels: Record<Status['health'], { text: string; color: string }> = {
+  unchecked: { text: 'Konto lagret – venter på kontroll', color: 'text-gray-400' },
+  healthy: { text: 'Konto tilkoblet', color: 'text-green-400' },
+  reauthRequired: { text: 'Innloggingen virker ikke. Koble til kontoen på nytt.', color: 'text-red-400' },
+  unavailable: { text: 'Kunne ikke bekrefte tilkoblingen. Kontrolleres igjen automatisk.', color: 'text-yellow-300' },
+}
+const checkTime = new Intl.DateTimeFormat('nb-NO', { dateStyle: 'short', timeStyle: 'short' })
+function connectionLabel(status?: Status) {
+  if (!status) return { text: 'Henter tilkoblingsstatus…', color: 'text-gray-400' }
+  if (!status.isConfigured) return { text: 'Ingen konto tilkoblet', color: 'text-gray-400' }
+  return healthLabels[status.health] ?? healthLabels.unchecked
 }
 const providers: Provider[] = ['codex', 'grok']
 const statuses = ref<Partial<Record<Provider, Status>>>({})
@@ -73,13 +87,16 @@ onUnmounted(() => { disposed = true; clearTimeout(timer) })
     <p class="text-sm text-gray-400">Koble til begge for å gi kunden to alternativer. Hvis bare én leverer et gyldig bilde, vises dette som vanlig.</p>
     <div v-for="provider in providers" :key="provider" class="border-t border-gray-700 pt-3 space-y-2">
       <h3 class="text-white font-semibold">{{ provider === 'codex' ? 'Codex / ChatGPT' : 'Grok' }}</h3>
-      <p class="text-sm" :class="statuses[provider]?.isConfigured ? 'text-green-400' : 'text-gray-400'">
-        {{ statuses[provider]?.isConfigured ? 'Konto tilkoblet' : 'Ingen konto tilkoblet' }}
+      <p class="text-sm" :class="connectionLabel(statuses[provider]).color" role="status">
+        {{ connectionLabel(statuses[provider]).text }}
+        <span v-if="statuses[provider]?.checkedAtUtc" class="text-xs text-gray-400">
+          (sist kontrollert {{ checkTime.format(new Date(statuses[provider]!.checkedAtUtc!)) }})
+        </span>
       </p>
       <p class="text-xs text-gray-400">Kontoen må ha tilgang til bildegenerering. Innlogging og tokenfornyelse håndteres av leverandørens CLI.</p>
       <button v-if="!statuses[provider]?.pending" type="button" :disabled="busy[provider]"
         class="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded px-3 py-2 text-sm" @click="start(provider)">
-        {{ busy[provider] ? 'Starter…' : provider === 'grok' ? 'Koble til Grok med OAuth' : statuses[provider]?.isConfigured ? 'Koble til på nytt' : 'Koble til konto' }}
+        {{ busy[provider] ? 'Starter…' : statuses[provider]?.isConfigured ? 'Koble til på nytt' : provider === 'grok' ? 'Koble til Grok med OAuth' : 'Koble til konto' }}
       </button>
       <button v-if="provider === 'grok' && !statuses[provider]?.pending" type="button" :disabled="busy[provider]"
         class="ml-3 text-sm text-gray-400 underline disabled:opacity-50" @click="start(provider, 'device')">Bruk enhetskode i stedet</button>

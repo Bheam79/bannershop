@@ -9,6 +9,7 @@ using BannerShop.Api.Services.BannerBuilder;
 using BannerShop.Core;
 using BannerShop.Api.Services.DesignRequests;
 using BannerShop.Api.Services.DesignRequests.Claude;
+using BannerShop.Api.Services.DesignRequests.Cli;
 using BannerShop.Api.Services.DesignRequests.OpenAi;
 using BannerShop.Api.Services.DesignRequests.Replicate;
 using BannerShop.Api.Services.Email;
@@ -154,9 +155,10 @@ builder.Services.Configure<OpenAiOptions>(builder.Configuration.GetSection(OpenA
 builder.Services.Configure<ClaudeCliOptions>(builder.Configuration.GetSection(ClaudeCliOptions.SectionName));
 
 // BANNERSH-297: native Codex + Grok image tools run concurrently with isolated OAuth homes.
-builder.Services.Configure<BannerShop.Api.Services.DesignRequests.Cli.ImageCliOptions>(builder.Configuration.GetSection("ImageCli"));
-builder.Services.AddSingleton<BannerShop.Api.Services.DesignRequests.Cli.ImageCliRuntime>();
-builder.Services.AddScoped<IAiImageService, BannerShop.Api.Services.DesignRequests.Cli.ParallelCliImageService>();
+builder.Services.Configure<ImageCliOptions>(builder.Configuration.GetSection("ImageCli"));
+builder.Services.AddSingleton<ImageCliRuntime>();
+builder.Services.AddScoped<IAiImageService, ParallelCliImageService>();
+builder.Services.AddHostedService<ImageCliHealthMonitor>();
 // BANNERSH-291: Claude Code expands the customer details into the vivid,
 // composition-heavy prompt the image providers need. It is stateless and tool-free;
 // failures fall back to BannerPromptService's deterministic prompt.

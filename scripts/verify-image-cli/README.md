@@ -18,3 +18,8 @@ override and separate provider instructions. It also checks the admin prompt
 catalogue's defaults/overrides, model configuration and secret exclusion. It does
 not prove real-model portrait fidelity; that requires a real generation and visual
 comparison of the supplied portrait and output.
+
+Optional `-- credential-health` runs the admin status and daily reminder
+regression smoke with fixture CLIs, an in-memory database, a controlled clock
+and a recording mailer. It exercises revoked and refreshable tokens, temporary
+provider failure, next-day reminders and SMTP retry without real email or AI calls.

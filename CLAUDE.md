@@ -283,6 +283,14 @@ Claude's configured alias, and unpinned/unreported Codex/Grok model versions.
 `dotnet run --project scripts/verify-image-cli -- prompts-only` checks prompt
 transport/catalogue with fake CLIs; it does not verify real-image likeness.
 
+BANNERSH-326 checks saved Codex/Grok logins at startup and hourly with short
+text-only turns in the same isolated credential homes as generation. Admin
+settings distinguish reauthentication from an inconclusive check. Rejected
+logins trigger one combined email per UTC day to `michael@sloged.al` through
+the existing SMTP configuration; the last successful send day is stored in
+`system_settings`. `dotnet run --project scripts/verify-image-cli -- credential-health`
+checks this offline.
+
 ## AI design requests (BANNERSH-19)
 - `DesignRequest` + `DesignRequestRevision` entities + `AddDesignRequests` migration ship with this task (BANNERSH-26 is the consolidated foundation task — was still TODO when this was done, so the entities were added here).
 - Stripe webhook (`payment_intent.succeeded`) calls BOTH `OrderService.MarkPaidAsync` and `DesignRequestService.MarkPaidAndEnqueueAsync` — the latter looks up by PaymentIntentId, ignores misses, and enqueues a job. Design-request PaymentIntents use `orderId = -designRequestId` metadata so order-lookups by id won't accidentally hit them.

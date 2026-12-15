@@ -18,7 +18,8 @@ public sealed class ImageCliOptions
 }
 
 public sealed record ImageCliLoginStatus(bool IsConfigured, bool Pending, string? AuthorizationUrl,
-    string? UserCode, string? Error, string LoginMethod = "device");
+    string? UserCode, string? Error, string LoginMethod = "device",
+    string Health = ImageCliCredentialProbe.Unchecked, DateTimeOffset? CheckedAtUtc = null);
 
 /// <summary>
 /// Native CLI device login and token refresh. Credentials are kept in masked DB rows;
@@ -29,10 +30,12 @@ public sealed class ImageCliRuntime(
     IServiceScopeFactory scopes,
     Microsoft.Extensions.Options.IOptionsMonitor<ImageCliOptions> options,
     IHostApplicationLifetime lifetime,
-    ILogger<ImageCliRuntime> log)
+    ILogger<ImageCliRuntime> log,
+    TimeProvider clock)
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
     private readonly ConcurrentDictionary<string, LoginFlow> _flows = new();
+    private readonly ConcurrentDictionary<string, (string State, DateTimeOffset CheckedAtUtc)> _health = new();
     public static bool IsProvider(string provider) => provider is "codex" or "grok";
     public static string CredentialKey(string provider) => $"{provider}_image_cli_credentials";
     public int TimeoutSeconds => Math.Clamp(options.CurrentValue.TimeoutSeconds, 10, 900);
@@ -41,9 +44,54 @@ public sealed class ImageCliRuntime(
     {
         ValidateProvider(provider);
         var configured = !string.IsNullOrWhiteSpace(await ReadCredentialAsync(provider, ct));
-        return _flows.TryGetValue(provider, out var flow)
-            ? new(configured, !flow.Finished, flow.Url, flow.Code, flow.Error, flow.BrowserOAuth ? "oauth" : "device")
-            : new(configured, false, null, null, null);
+        _flows.TryGetValue(provider, out var flow);
+        var health = configured ? _health.GetValueOrDefault(provider) : default;
+        return new(configured, flow is { Finished: false }, flow?.Url, flow?.Code, flow?.Error,
+            flow?.BrowserOAuth == true ? "oauth" : "device",
+            health.State ?? ImageCliCredentialProbe.Unchecked, health.State is null ? null : health.CheckedAtUtc);
+    }
+
+    // Background probes never queue behind login or customer image generation.
+    // Publish the outcome under the same lock so a successful reconnect supersedes it.
+    public async Task CheckCredentialHealthAsync(string provider, CancellationToken ct)
+    {
+        ValidateProvider(provider);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct, lifetime.ApplicationStopping);
+        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Min(60, TimeoutSeconds)));
+        var gate = _locks.GetOrAdd(provider, _ => new(1, 1));
+        if (!await gate.WaitAsync(0, timeout.Token)) return;
+        try
+        {
+            var credential = await ReadCredentialAsync(provider, timeout.Token);
+            if (string.IsNullOrWhiteSpace(credential))
+            {
+                _health.TryRemove(provider, out _);
+                return;
+            }
+
+            var state = ImageCliCredentialProbe.ReauthRequired;
+            if (HasToken(provider, credential))
+            {
+                try
+                {
+                    state = await RunWithCredentialAsync(provider, credential,
+                        (root, start, token) => ImageCliCredentialProbe.CheckAsync(provider, root, start, token),
+                        timeout.Token);
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested && !lifetime.ApplicationStopping.IsCancellationRequested)
+                {
+                    log.LogWarning("{Provider} credential check could not complete ({ErrorType}).", provider, ex.GetType().Name);
+                    state = ImageCliCredentialProbe.Unavailable;
+                }
+            }
+
+            ct.ThrowIfCancellationRequested();
+            // A network outage isn't evidence that rejected credentials are working again.
+            if (state != ImageCliCredentialProbe.Unavailable
+                || _health.GetValueOrDefault(provider).State != ImageCliCredentialProbe.ReauthRequired)
+                _health[provider] = (state, clock.GetUtcNow());
+        }
+        finally { gate.Release(); }
     }
 
     public void StartLogin(string provider, bool browserOAuth = false)
@@ -151,6 +199,7 @@ public sealed class ImageCliRuntime(
             var path = Path.Combine(root, "home", "auth.json");
             if (!File.Exists(path)) throw new InvalidOperationException("Login returned no credentials.");
             await StoreCredentialAsync(provider, await File.ReadAllTextAsync(path, timeout.Token), timeout.Token);
+            _health[provider] = (ImageCliCredentialProbe.Healthy, clock.GetUtcNow());
         }
         catch (OperationCanceledException)
         {
@@ -179,20 +228,30 @@ public sealed class ImageCliRuntime(
         timeout.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
         var gate = _locks.GetOrAdd(provider, _ => new(1, 1));
         await gate.WaitAsync(timeout.Token);
-        string? root = null;
         try
         {
             var credential = await ReadCredentialAsync(provider, timeout.Token);
             if (string.IsNullOrWhiteSpace(credential))
                 throw new InvalidOperationException($"{provider}_image_cli_not_connected");
-            root = NewPrivateDirectory();
+            return await RunWithCredentialAsync(provider, credential, action, timeout.Token);
+        }
+        finally { gate.Release(); }
+    }
+
+    // Both image requests and health checks must persist CLI-managed token rotation.
+    private async Task<T> RunWithCredentialAsync<T>(string provider, string credential,
+        Func<string, ProcessStartInfo, CancellationToken, Task<T>> action, CancellationToken ct)
+    {
+        var root = NewPrivateDirectory();
+        try
+        {
             var start = StartInfo(provider, root);
             var path = Path.Combine(root, "home", "auth.json");
-            await File.WriteAllTextAsync(path, credential, timeout.Token);
+            await File.WriteAllTextAsync(path, credential, ct);
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             try
             {
-                return await action(root, start, timeout.Token);
+                return await action(root, start, ct);
             }
             finally
             {
@@ -200,16 +259,12 @@ public sealed class ImageCliRuntime(
                 if (File.Exists(path))
                 {
                     var refreshed = await File.ReadAllTextAsync(path, CancellationToken.None);
-                    if (refreshed != credential)
+                    if (refreshed != credential && HasToken(provider, refreshed))
                         await StoreCredentialAsync(provider, refreshed, lifetime.ApplicationStopping);
                 }
             }
         }
-        finally
-        {
-            if (root is not null) DeleteDirectory(root);
-            gate.Release();
-        }
+        finally { DeleteDirectory(root); }
     }
 
     private ProcessStartInfo StartInfo(string provider, string root)
@@ -240,18 +295,25 @@ public sealed class ImageCliRuntime(
     public static async Task ExecuteAsync(ProcessStartInfo start, string? input,
         Action<string>? onLine, CancellationToken ct)
     {
+        var exitCode = await ExecuteForExitCodeAsync(start, input, onLine, onLine, ct);
+        if (exitCode != 0) throw new InvalidOperationException($"Image CLI exited with code {exitCode}.");
+    }
+
+    internal static async Task<int> ExecuteForExitCodeAsync(ProcessStartInfo start, string? input,
+        Action<string>? onOutput, Action<string>? onError, CancellationToken ct)
+    {
         using var process = new Process { StartInfo = start };
         if (!process.Start()) throw new InvalidOperationException("Image CLI did not start.");
         // Drain both streams concurrently; never expose raw CLI diagnostics (may contain tokens).
-        var stdout = DrainAsync(process.StandardOutput, onLine);
-        var stderr = DrainAsync(process.StandardError, onLine);
+        var stdout = DrainAsync(process.StandardOutput, onOutput);
+        var stderr = DrainAsync(process.StandardError, onError);
         try
         {
             if (input is not null) await process.StandardInput.WriteAsync(input.AsMemory(), ct);
             process.StandardInput.Close();
             await process.WaitForExitAsync(ct);
             await Task.WhenAll(stdout, stderr);
-            if (process.ExitCode != 0) throw new InvalidOperationException($"Image CLI exited with code {process.ExitCode}.");
+            return process.ExitCode;
         }
         finally
         {
@@ -285,21 +347,28 @@ public sealed class ImageCliRuntime(
             .GetValueAsync(CredentialKey(provider), ct);
     }
 
+    private static bool HasToken(string provider, string value)
+    {
+        try
+        {
+            using var parsed = JsonDocument.Parse(value);
+            var json = parsed.RootElement;
+            if (json.ValueKind != JsonValueKind.Object) return false;
+            // Grok stores a map of auth scopes to credentials; Codex stores tokens at the root.
+            return provider == "grok"
+                ? json.EnumerateObject().Any(entry => HasValue(entry.Value, "key"))
+                : json.TryGetProperty("tokens", out var tokens) && HasValue(tokens, "access_token");
+        }
+        catch (JsonException) { return false; }
+    }
+
+    private static bool HasValue(JsonElement obj, string key) => obj.ValueKind == JsonValueKind.Object
+        && obj.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
+        && !string.IsNullOrWhiteSpace(value.GetString());
+
     private async Task StoreCredentialAsync(string provider, string value, CancellationToken ct)
     {
-        using var parsed = JsonDocument.Parse(value);
-        var json = parsed.RootElement;
-        if (json.ValueKind != JsonValueKind.Object)
-            throw new InvalidOperationException("Invalid CLI credentials.");
-        // Grok stores a map of auth scopes to credentials; Codex stores tokens at the root.
-        var hasToken = provider == "grok"
-            ? json.EnumerateObject().Any(entry => entry.Value.ValueKind == JsonValueKind.Object
-                && entry.Value.TryGetProperty("key", out var key) && key.ValueKind == JsonValueKind.String
-                && !string.IsNullOrWhiteSpace(key.GetString()))
-            : json.TryGetProperty("tokens", out var tokens) && tokens.ValueKind == JsonValueKind.Object
-                && tokens.TryGetProperty("access_token", out var access) && access.ValueKind == JsonValueKind.String
-                && !string.IsNullOrWhiteSpace(access.GetString());
-        if (!hasToken) throw new InvalidOperationException("Invalid CLI credentials.");
+        if (!HasToken(provider, value)) throw new InvalidOperationException("Invalid CLI credentials.");
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BannerShopDbContext>();
         var key = CredentialKey(provider);

@@ -29,16 +29,24 @@ var dbName = Guid.NewGuid().ToString();
 services.AddDbContext<BannerShopDbContext>(o => o.UseInMemoryDatabase(dbName));
 services.AddMemoryCache();
 services.AddScoped<ISystemSettingsService, SystemSettingsService>();
+services.AddSingleton<BannerShop.Api.Services.Email.IEmailService, CredentialHealthChecks.FixtureEmail>();
 using var provider = services.BuildServiceProvider();
 var cliOptions = new ImageCliOptions { CodexExecutable = root + "/codex", GrokExecutable = root + "/grok", TimeoutSeconds = 10 };
 var monitor = new Mock<IOptionsMonitor<ImageCliOptions>>(); monitor.SetupGet(m => m.CurrentValue).Returns(cliOptions);
 var lifetime = new Mock<IHostApplicationLifetime>();
-var runtime = new ImageCliRuntime(provider.GetRequiredService<IServiceScopeFactory>(), monitor.Object, lifetime.Object, NullLogger<ImageCliRuntime>.Instance);
+var runtime = new ImageCliRuntime(provider.GetRequiredService<IServiceScopeFactory>(), monitor.Object,
+    lifetime.Object, NullLogger<ImageCliRuntime>.Instance, TimeProvider.System);
 var ai = new ParallelCliImageService(runtime, NullLogger<ParallelCliImageService>.Instance);
 var images = new ImageProcessingService();
 var storage = new BannerFileStorage(Options.Create(new FileStorageOptions { LocalRoot = root + "/storage", PublicBaseUrl = "/files" }));
 using var scope = provider.CreateScope();
 var db = scope.ServiceProvider.GetRequiredService<BannerShopDbContext>();
+
+if (args.Contains("credential-health"))
+{
+    await CredentialHealthChecks.RunAsync(root, provider, runtime);
+    return;
+}
 
 void Check(bool ok, string label) { if (!ok) throw new Exception("FAIL: " + label); Console.WriteLine("PASS: " + label); }
 async Task SetMode(string codex, string grok)

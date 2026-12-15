@@ -2,6 +2,7 @@ using BannerShop.Api.Services.SystemSettings;
 using BannerShop.Api.Services.DesignRequests;
 using Microsoft.Extensions.Options;
 using BannerShop.Api.Services.DesignRequests.Claude;
+using BannerShop.Api.Services.DesignRequests.Cli;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -33,7 +34,7 @@ public class AdminSettingsController : ControllerBase
     public async Task<IActionResult> GetAll(CancellationToken ct)
     {
         var all = await _settings.GetAllAsync(ct);
-        var response = all.Select(s => new
+        var response = all.Where(s => s.Key != ImageCliHealthMonitor.LastAlertDayKey).Select(s => new
         {
             s.Id,
             s.Key,
@@ -58,6 +59,9 @@ public class AdminSettingsController : ControllerBase
     [HttpPut("{key}")]
     public async Task<IActionResult> Update(string key, [FromBody] UpdateSettingRequest req, CancellationToken ct)
     {
+        if (string.Equals(key, ImageCliHealthMonitor.LastAlertDayKey, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "This setting is managed by the image provider health monitor." });
+
         if (key is "codex_image_cli_credentials" or "grok_image_cli_credentials")
             return BadRequest(new { error = "Use the image provider OAuth connection controls." });
 

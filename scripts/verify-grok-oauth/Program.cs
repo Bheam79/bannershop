@@ -24,7 +24,7 @@ var options = new Mock<IOptionsMonitor<ImageCliOptions>>();
 options.SetupGet(o => o.CurrentValue).Returns(new ImageCliOptions { GrokExecutable = root + "/grok" });
 var lifetime = new Mock<IHostApplicationLifetime>();
 var runtime = new ImageCliRuntime(provider.GetRequiredService<IServiceScopeFactory>(), options.Object,
-    lifetime.Object, NullLogger<ImageCliRuntime>.Instance);
+    lifetime.Object, NullLogger<ImageCliRuntime>.Instance, TimeProvider.System);
 var controller = new AdminImageCliController(runtime);
 var port = int.Parse(Environment.GetEnvironmentVariable("GROK_OAUTH_CHECK_PORT") ?? "10013");
 void Check(bool result, string label)
