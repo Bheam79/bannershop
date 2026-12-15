@@ -65,7 +65,10 @@ onMounted(load)
   <div class="max-w-4xl mx-auto px-4 py-10">
     <div class="mb-6">
       <h1 class="text-2xl font-bold text-white">Prissetting</h1>
-      <p class="text-gray-400 text-sm mt-1">Juster prisparametere som brukes til å beregne bannerprisene.</p>
+      <p class="text-gray-400 text-sm mt-1">
+        Bannerprisen bruker kvadratmeterprisen for materialet i prisregelen. Endre satsen under
+        <RouterLink :to="{ name: 'admin-materials' }" class="text-blue-400 hover:underline">Materialer</RouterLink>.
+      </p>
     </div>
 
     <p v-if="loading" class="text-gray-400">Laster…</p>
@@ -84,7 +87,9 @@ onMounted(load)
         <tbody class="divide-y divide-gray-700">
           <tr v-for="p in params" :key="p.id" class="hover:bg-gray-700">
             <td class="px-4 py-3">
-              <div class="font-medium text-gray-200">{{ p.name }}</div>
+              <div class="font-medium text-gray-200">
+                {{ p.key === 'base_price_per_sqm' ? 'Reservepris per m²' : p.name }}
+              </div>
               <div class="text-xs text-gray-500 font-mono">{{ p.key }}</div>
             </td>
             <td class="px-4 py-3">
@@ -102,7 +107,9 @@ onMounted(load)
               </div>
               <span v-else class="font-mono text-gray-300">{{ p.value.toFixed(2) }}</span>
             </td>
-            <td class="px-4 py-3 text-gray-400 text-xs hidden sm:table-cell">{{ p.description }}</td>
+            <td class="px-4 py-3 text-gray-400 text-xs hidden sm:table-cell">
+              {{ p.key === 'base_price_per_sqm' ? 'Brukes bare når prisberegningen mangler materialdata.' : p.description }}
+            </td>
             <td class="px-4 py-3 text-right">
               <template v-if="editing[p.id]">
                 <button
@@ -122,9 +129,10 @@ onMounted(load)
     </div>
 
     <p class="text-xs text-gray-500 mt-4">
-      Prisformel per regel: max(minimumspris, bredde × pris-høyde × materialpris/m²) × pris-multiplikator.
-      Pris-høyde og -multiplikator settes per regel i Størrelser; materialpris/m² settes per materiale i Materialer.
-      Faste priser på regelnivå overstyrer formelen.
+      Formelen er max(minimumspris, bredde i meter × prishøyde i meter × materialpris per m²) × prismultiplikator.
+      Prishøyde, prismultiplikator og eventuell fastpris settes under
+      <RouterLink :to="{ name: 'admin-sizes' }" class="text-blue-400 hover:underline">Størrelser</RouterLink>.
+      Fastpris overstyrer formelen.
     </p>
   </div>
 </template>
