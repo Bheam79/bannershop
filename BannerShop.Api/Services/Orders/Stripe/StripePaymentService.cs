@@ -206,6 +206,34 @@ public class StripePaymentService : IStripePaymentService
         }
     }
 
+    public async Task<decimal?> GetConfirmedLiveAmountNokAsync(
+        string paymentIntentId, CancellationToken ct = default)
+    {
+        if (paymentIntentId.StartsWith("pi_mock_", StringComparison.Ordinal)) return null;
+        try
+        {
+            var apiKey = await GetEffectiveSecretKeyAsync(ct);
+            var intent = await new PaymentIntentService().GetAsync(paymentIntentId,
+                requestOptions: new RequestOptions { ApiKey = apiKey }, cancellationToken: ct);
+            if (!intent.Livemode || intent.Currency != "nok") return null;
+
+            // The order flow treats successful authorization as payment confirmation.
+            // Funds authorized today are captured later when the banner is shipped.
+            var amount = intent.Status switch
+            {
+                "requires_capture" => intent.AmountCapturable,
+                "succeeded" => intent.AmountReceived,
+                _ => 0L,
+            };
+            return amount > 0 ? amount / 100m : null;
+        }
+        catch (StripeException ex)
+        {
+            _logger.LogWarning("Could not verify Stripe payment for purchase tracking ({ErrorCode}).", ex.StripeError?.Code);
+            return null;
+        }
+    }
+
     public async Task<StripeWebhookEvent?> VerifyAndParseEventAsync(
         string requestBody, string signatureHeader, CancellationToken ct = default)
     {

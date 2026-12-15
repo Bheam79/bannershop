@@ -77,6 +77,9 @@ public interface IStripePaymentService
     /// </summary>
     Task<bool> IsPaymentIntentSucceededAsync(string paymentIntentId, CancellationToken ct = default);
 
+    /// <summary>Returns the confirmed live NOK amount, or null if unconfirmed or not a live NOK payment.</summary>
+    Task<decimal?> GetConfirmedLiveAmountNokAsync(string paymentIntentId, CancellationToken ct = default);
+
     /// <summary>
     /// Verifies a Stripe webhook signature and returns the parsed event.
     /// Returns null when the signature is invalid.

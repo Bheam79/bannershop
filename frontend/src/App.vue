@@ -3,13 +3,20 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import NavBar from '@/components/layout/NavBar.vue'
 import AdminNavBar from '@/components/layout/AdminNavBar.vue'
+import MarketingConsent from '@/components/layout/MarketingConsent.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAiCreditsStore } from '@/stores/aiCredits'
 import { setupAnalyticsTracker } from '@/composables/useAnalyticsTracker'
+import { cookieSettingsOpen, enableCustomerPixel, marketingConsent, syncMarketingConsent } from '@/composables/useMetaPixel'
 
 const route = useRoute()
 const router = useRouter()
 const isAdmin = computed(() => route.path.startsWith('/admin'))
+watch(
+  [() => !!route.name && !isAdmin.value, marketingConsent],
+  ([isCustomerPage]) => enableCustomerPixel(isCustomerPage),
+  { immediate: true, flush: 'sync' },
+)
 
 // BANNERSH-285: wire visitor-traffic tracking (fire-and-forget on every navigation)
 setupAnalyticsTracker(router)
@@ -36,10 +43,12 @@ const credits = useAiCreditsStore()
 onMounted(() => {
   if (auth.isLoggedIn) credits.fetchBalance()
   document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('storage', syncMarketingConsent)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibility)
+  window.removeEventListener('storage', syncMarketingConsent)
 })
 
 function onVisibility() {
@@ -84,11 +93,13 @@ watch(
           <RouterLink to="/info/contact" class="footer-mini-link">Kontakt oss</RouterLink>
           <RouterLink to="/info/terms" class="footer-mini-link">Brukervilkår</RouterLink>
           <RouterLink to="/info/privacy" class="footer-mini-link">Personvern</RouterLink>
+          <button type="button" class="footer-mini-link cursor-pointer" @click="cookieSettingsOpen = true">Innstillinger for informasjonskapsler</button>
         </p>
         <p>© 2026 BannerShop.no — Kvalitetsbannere fra norsk trykkeri</p>
         <p class="mt-1">Beatgrid AS · Org.nr. NO 928 177 572 MVA</p>
       </div>
     </footer>
+    <MarketingConsent v-if="route.name && !isAdmin" />
   </div>
 </template>
 

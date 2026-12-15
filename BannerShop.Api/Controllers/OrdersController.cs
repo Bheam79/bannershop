@@ -61,6 +61,16 @@ public class OrdersController : ControllerBase
         return Ok(dto);
     }
 
+    // The opted-in checkout browser claims a Purchase after successful Stripe confirmation.
+    [HttpPost("{id:int}/meta-purchase")]
+    public async Task<IActionResult> ClaimMetaPurchase(int id, MetaPurchaseRequest req, CancellationToken ct)
+    {
+        var userId = GetUserId();
+        if (userId == 0) return Unauthorized();
+        var valueNok = await _orders.ClaimMetaPurchaseAsync(userId, id, req.PaymentIntentId, ct);
+        return valueNok is null ? NoContent() : Ok(new { valueNok });
+    }
+
     // ── POST /api/orders/{id}/cancel ─────────────────────────────────────────
     [HttpPost("{id:int}/cancel")]
     public async Task<IActionResult> Cancel(int id, CancellationToken ct)

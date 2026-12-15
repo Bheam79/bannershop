@@ -8,6 +8,7 @@ import { fetchPrice } from '@/api/shop'
 import { fetchHomepage, type FeaturedCategory, type HeroExample } from '@/api/homepage'
 import { fetchActivePromotion, type ActivePromotion } from '@/api/promotions'
 import { STANDARD_DELIVERY_TIME } from '@/utils/delivery'
+import { cookieSettingsOpen } from '@/composables/useMetaPixel'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -617,6 +618,7 @@ async function handleLogout() {
             <h5 style="font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);margin-bottom:12px;font-weight:700">Juridisk</h5>
             <a href="/info/terms" @click.prevent="router.push('/info/terms')" style="display:block;color:var(--muted);font-size:14.5px;margin-bottom:8px" class="foot-link">Brukervilkår</a>
             <a href="/info/privacy" @click.prevent="router.push('/info/privacy')" style="display:block;color:var(--muted);font-size:14.5px;margin-bottom:8px" class="foot-link">Personvern</a>
+            <button type="button" @click="cookieSettingsOpen = true" style="display:block;color:var(--muted);font-size:14.5px;cursor:pointer;text-align:left" class="foot-link">Innstillinger for informasjonskapsler</button>
           </div>
         </div>
 

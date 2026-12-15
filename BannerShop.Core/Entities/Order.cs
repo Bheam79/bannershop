@@ -41,6 +41,8 @@ public class Order
     public decimal AiActivationFeeNok { get; set; }
     public decimal TotalNok { get; set; }
     public string? StripePaymentIntentId { get; set; }
+    // One browser can claim the Meta Purchase event, independently of fulfilment status.
+    public bool MetaPurchaseClaimed { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? EstimatedDelivery { get; set; }

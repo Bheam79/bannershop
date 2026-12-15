@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { loadStripe } from '@stripe/stripe-js'
 import type { Stripe, StripeCardElement } from '@stripe/stripe-js'
 import { retryOrderPayment } from '@/api/orders'
 import { formatNok } from '@/utils/format'
+import { trackConfirmedPurchase } from '@/composables/useMetaPixel'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // BANNERSH-185: dedicated retry-payment view for orders the customer never
@@ -61,9 +62,10 @@ onMounted(async () => {
     return
   }
 
-  // 2. Init Stripe (or surface a mock-pay fallback if no key configured).
-  await initStripe()
+  // 2. Render the card mount node before initializing Stripe.
   loading.value = false
+  await nextTick()
+  await initStripe()
 })
 
 onBeforeUnmount(() => {
@@ -157,7 +159,7 @@ async function pay() {
     return
   }
 
-  const { error } = await stripeRef.value.confirmCardPayment(clientSecret.value, {
+  const { error, paymentIntent } = await stripeRef.value.confirmCardPayment(clientSecret.value, {
     payment_method: { card: cardElement.value },
   })
 
@@ -167,6 +169,7 @@ async function pay() {
     return
   }
 
+  void trackConfirmedPurchase(orderId, paymentIntent)
   router.push(`/checkout/confirmation/${orderId}`)
 }
 

@@ -11,6 +11,7 @@ import type { OrderDraftResponse } from '@/api/orders'
 import BannerPrice from '@/components/BannerPrice.vue'
 import { formatNok } from '@/utils/format'
 import { STANDARD_DELIVERY_TIME } from '@/utils/delivery'
+import { trackConfirmedPurchase } from '@/composables/useMetaPixel'
 
 const router = useRouter()
 const cart = useCartStore()
@@ -343,7 +344,7 @@ async function pay() {
     return
   }
 
-  const { error } = await stripeRef.value.confirmCardPayment(clientSecret, {
+  const { error, paymentIntent } = await stripeRef.value.confirmCardPayment(clientSecret, {
     payment_method: {
       card: cardElement.value,
       billing_details: {
@@ -364,6 +365,7 @@ async function pay() {
   }
 
   // 4. Success — clear cart, persisted draft, and go to confirmation
+  void trackConfirmedPurchase(orderId, paymentIntent)
   cart.clear()
   checkout.clear()
   payOrderId.value = null

@@ -21,6 +21,9 @@ public interface IOrderService
     /// <summary>Fetch detail for a single order; returns null when the order does not belong to the caller.</summary>
     Task<OrderDetailDto?> GetMineAsync(int userId, int orderId, CancellationToken ct = default);
 
+    /// <summary>Atomically claims a confirmed live banner purchase for browser measurement.</summary>
+    Task<decimal?> ClaimMetaPurchaseAsync(int userId, int orderId, string paymentIntentId, CancellationToken ct = default);
+
     /// <summary>Customer cancels a Draft or PendingPayment order.</summary>
     Task<OrderActionResult> CancelMineAsync(int userId, int orderId, CancellationToken ct = default);
 

@@ -13,6 +13,7 @@ import { countEyelets } from '@/types'
 import { formatNok } from '@/utils/format'
 import { STANDARD_DELIVERY_TIME } from '@/utils/delivery'
 import { isValidPhone } from '@/utils/phone'
+import { marketingConsent, trackCheckoutStart } from '@/composables/useMetaPixel'
 
 const router = useRouter()
 const cart = useCartStore()
@@ -65,12 +66,22 @@ function preloadThumbnails() {
   }
 }
 
+function trackCheckoutIfReady() {
+  if (cart.items.length && !cart.checkoutStartTracked) {
+    cart.checkoutStartTracked = trackCheckoutStart()
+  }
+}
+
+// If the visitor opts in while checkout is still open, measure the active checkout.
+watch(marketingConsent, trackCheckoutIfReady)
+
 // ── Redirect if cart is empty ────────────────────────────────────────────────
 onMounted(() => {
   if (cart.items.length === 0) {
     router.replace('/')
     return
   }
+  trackCheckoutIfReady()
   preloadThumbnails()
   void cart.refreshBannerPrices()
   // BANNERSH-180: prime the parcel-preview dimensions for both packing modes

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InfoPageLayout from './InfoPageLayout.vue'
+import { cookieSettingsOpen } from '@/composables/useMetaPixel'
 </script>
 
 <template>
@@ -76,13 +77,17 @@ import InfoPageLayout from './InfoPageLayout.vue'
           <td>Forbedring av tjenesten og feilsøking</td>
           <td>Art. 6(1)(f) — berettiget interesse</td>
         </tr>
+        <tr>
+          <td>Måling av annonser med Meta Pixel</td>
+          <td>Art. 6(1)(a) — samtykke</td>
+        </tr>
       </tbody>
     </table>
 
     <h2>4. Deling med underleverandører</h2>
     <p>
       Vi deler nødvendige opplysninger med følgende databehandlere
-      utelukkende for å levere tjenesten:
+      for å levere tjenesten:
     </p>
     <ul>
       <li>
@@ -101,8 +106,8 @@ import InfoPageLayout from './InfoPageLayout.vue'
       </li>
     </ul>
     <p>
-      Vi selger ikke personopplysninger til tredjepart og deler ikke
-      data til markedsføringsformål.
+      Vi selger ikke personopplysninger til tredjepart. Med ditt samtykke
+      deler vi nettleserhendelser med Meta for å måle annonser, som beskrevet i punkt 8.
     </p>
 
     <h2>5. Overføring til tredjeland</h2>
@@ -111,6 +116,10 @@ import InfoPageLayout from './InfoPageLayout.vue'
       standard kontraktsklausuler (SCC) og/eller EU-US Data Privacy
       Framework der gjeldende. Du kan be om mer informasjon om
       overføringsmekanismene ved å kontakte oss.
+    </p>
+    <p>
+      For informasjon om hvordan Meta behandler og overfører opplysninger fra
+      Meta Pixel, se <a href="https://www.facebook.com/privacy/policy/">Metas personvernerklæring</a>.
     </p>
 
     <h2>6. Lagringstid</h2>
@@ -154,11 +163,17 @@ import InfoPageLayout from './InfoPageLayout.vue'
 
     <h2>8. Informasjonskapsler (cookies)</h2>
     <p>
-      Vi bruker kun funksjonelle informasjonskapsler som er nødvendige
-      for at tjenesten skal fungere — bl.a. for å holde deg innlogget
-      og huske handlekurv-status. Vi bruker <strong>ikke</strong> sporings-
-      eller markedsføringscookies fra tredjepart, og vi viser ingen
-      annonser.
+      Vi bruker nødvendig nettleserlagring for blant annet innlogging
+      og for å huske valget ditt om informasjonskapsler.
+    </p>
+    <p>
+      Hvis du tillater markedsføring, bruker Meta Pixel informasjonskapsler og
+      nettleserdata for å måle sidebesøk, påbegynt utsjekk og bekreftet kjøp
+      (beløp i NOK). Vi sender ikke navn, kontaktopplysninger, bilder eller
+      tekst og annet innhold fra banneret ditt i hendelsene.
+      Se <a href="https://www.facebook.com/policies/cookies/">Metas retningslinjer for informasjonskapsler</a>.
+      Du kan når som helst endre valget eller trekke samtykket tilbake via
+      <button type="button" class="underline cursor-pointer" @click="cookieSettingsOpen = true">Innstillinger for informasjonskapsler</button>.
     </p>
 
     <h2>9. Sikkerhet</h2>
@@ -177,7 +192,7 @@ import InfoPageLayout from './InfoPageLayout.vue'
     <p style="margin-top:32px;font-size:13px;color:#6b7280">
       Beatgrid AS · Org.nr. NO 928 177 572 MVA ·
       <a href="mailto:post@bannershop.no">post@bannershop.no</a><br>
-      <em>Sist oppdatert: 11. juni 2026</em>
+      <em>Sist oppdatert: 15. desember 2026</em>
     </p>
   </InfoPageLayout>
 </template>

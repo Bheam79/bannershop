@@ -34,6 +34,9 @@ public class MockStripePaymentService : IStripePaymentService
     public Task CapturePaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
         => Task.CompletedTask;
 
+    public Task<decimal?> GetConfirmedLiveAmountNokAsync(string paymentIntentId, CancellationToken ct = default)
+        => Task.FromResult<decimal?>(null);
+
     public Task<bool> IsPaymentIntentSucceededAsync(string paymentIntentId, CancellationToken ct = default)
     {
         // In test/mock mode every PI is considered "succeeded" so the activate flow

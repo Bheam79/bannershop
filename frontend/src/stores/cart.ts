@@ -33,6 +33,7 @@ export const useCartStore = defineStore('cart', () => {
   const deliveryType = ref<DeliveryType>('Standard')
   const shippingCostNok = ref<number>(0)
   const expressFeeNok = ref<number>(0)
+  const checkoutStartTracked = ref(false)
 
   const cartHash = computed(() => computeCartHash(items.value))
 
@@ -73,6 +74,7 @@ export const useCartStore = defineStore('cart', () => {
 
   function removeItem(index: number) {
     items.value.splice(index, 1)
+    if (!items.value.length) checkoutStartTracked.value = false
   }
 
   function updateQuantity(index: number, qty: number) {
@@ -86,6 +88,7 @@ export const useCartStore = defineStore('cart', () => {
 
   function clear() {
     items.value = []
+    checkoutStartTracked.value = false
     shippingCostNok.value = 0
     expressFeeNok.value = 0
     deliveryType.value = 'Standard'
@@ -105,6 +108,7 @@ export const useCartStore = defineStore('cart', () => {
     subtotal,
     total,
     itemCount,
+    checkoutStartTracked,
     cartHash,
     refreshBannerPrices,
     addItem,

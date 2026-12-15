@@ -143,6 +143,12 @@ public class MockPayRequest
     public string Password { get; set; } = string.Empty;
 }
 
+public class MetaPurchaseRequest
+{
+    [Required, StringLength(200)]
+    public string PaymentIntentId { get; set; } = string.Empty;
+}
+
 public class SetShippingRequest
 {
     [Required, StringLength(100)]

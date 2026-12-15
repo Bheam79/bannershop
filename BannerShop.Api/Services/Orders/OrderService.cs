@@ -578,6 +578,25 @@ public class OrderService : IOrderService
             ClientSecret: intent.ClientSecret, TotalNok: order.TotalNok, AlreadyPaid: false);
     }
 
+    public async Task<decimal?> ClaimMetaPurchaseAsync(
+        int userId, int orderId, string paymentIntentId, CancellationToken ct = default)
+    {
+        var eligible = _db.Orders.Where(o =>
+            o.Id == orderId && o.UserId == userId && !o.Deleted &&
+            o.Status != OrderStatus.Cancelled && o.OrderType != OrderType.CreditPack &&
+            o.TotalNok > 0m && !o.MetaPurchaseClaimed && o.StripePaymentIntentId == paymentIntentId);
+        if (!await eligible.AnyAsync(ct)) return null;
+
+        // Do not infer confirmation from the order's status: the Stripe webhook may
+        // not have arrived yet, and local/mock actions can set Paid without payment.
+        var valueNok = await _stripe.GetConfirmedLiveAmountNokAsync(paymentIntentId, ct);
+        if (valueNok is not > 0m) return null;
+
+        var claimed = await eligible.ExecuteUpdateAsync(
+            update => update.SetProperty(o => o.MetaPurchaseClaimed, true), ct);
+        return claimed == 1 ? valueNok : null;
+    }
+
     // ────────────────────────────────────────────────────────────────────────
     // Webhook hooks
     // ────────────────────────────────────────────────────────────────────────

@@ -693,6 +693,9 @@ namespace BannerShop.Infrastructure.Data.Migrations
                     b.Property<decimal>("ExpressFeeNok")
                         .HasColumnType("decimal(10,2)");
 
+                    b.Property<bool>("MetaPurchaseClaimed")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<byte>("OrderState")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("tinyint unsigned")
