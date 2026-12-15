@@ -25,6 +25,11 @@ var material = new Material { Id = 311, Name = "Phone check", WeightGsm = 400, W
 db.BannerSizes.Add(new BannerSize { Id = 311, Material = material, Name = "Phone check", IsActive = true,
     MinWidthCm = 1, MaxWidthCm = 400, MinHeightCm = 1, MaxHeightCm = 180, PricingHeightCm = 180, PricingMultiplier = 1, FixedPrice = 699 });
 await db.SaveChangesAsync();
+// Use the seeded fixed price without invoking the production promotion query (SQLite cannot sort its decimal discount).
+var pricing = new Mock<IPricingService>(MockBehavior.Strict);
+pricing.Setup(p => p.CalculateItemPricingAsync(It.IsAny<IReadOnlyList<ItemPricingInput>>(), It.IsAny<CancellationToken>()))
+    .ReturnsAsync((IReadOnlyList<ItemPricingInput> items, CancellationToken _) =>
+        items.Select(item => new ItemPriceResult(item.Rule.FixedPrice!.Value, 0m, 0)).ToArray());
 var stripe = new Mock<IStripePaymentService>();
 stripe.Setup(s => s.CreatePaymentIntentAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
     .ReturnsAsync(new StripeIntentResult("pi_offline_phone", "offline_secret"));
@@ -33,7 +38,7 @@ shipping.Setup(s => s.CalculateAsync(It.IsAny<string>(), It.IsAny<string?>(), It
     .ReturnsAsync(new ShippingQuote(new ShippingOption(200, 3, "offline", "Offline"), new ShippingOption(300, 1, "offline", "Offline")));
 var email = new Mock<IEmailService>();
 var storage = new BannerFileStorage(Options.Create(new FileStorageOptions { LocalRoot = "/tmp/bannersh-311-storage" }));
-var service = new OrderService(db, new PricingService(db), shipping.Object, new ParcelCalculator(db), stripe.Object,
+var service = new OrderService(db, pricing.Object, shipping.Object, new ParcelCalculator(db), stripe.Object,
     email.Object, Mock.Of<IAiCreditService>(), storage, Options.Create(new TestingOptions()), NullLogger<OrderService>.Instance);
 var admin = new AdminOrderService(db, email.Object, storage, stripe.Object, service, NullLogger<AdminOrderService>.Instance);
 void Check(bool condition, string message) { if (!condition) throw new Exception(message); Console.WriteLine("PASS " + message); }

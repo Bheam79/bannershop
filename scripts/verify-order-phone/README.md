@@ -8,4 +8,4 @@ cd frontend && CHOKIDAR_USEPOLLING=true npm run dev -- --host 127.0.0.1 --port 1
 node scripts/verify-order-phone/browser.mjs
 ```
 
-The service check uses an in-memory SQLite database and mocked Stripe/Bring services. It verifies invalid numbers, contact snapshots for Standard/Express/Pickup, both detail APIs, profile changes, and legacy orders. The browser check mocks every API request and checks order/confirmation display, checkout validation, payment submission, saved contact reuse, and invalidation of a draft when the number changes.
+The service check uses an in-memory SQLite database and mocks pricing, Stripe, and Bring. Pricing returns the seeded fixed banner price so the check doesn't rely on a promotion query that SQLite can't run. It verifies invalid numbers, contact snapshots for Standard/Express/Pickup, both detail APIs, profile changes, and legacy orders. The browser check mocks every API request and checks order/confirmation display, checkout validation, payment submission, saved contact reuse, and invalidation of a draft when the number changes.
