@@ -34,7 +34,7 @@ onUnmounted(() => document.removeEventListener('click', handleOutsideClick, true
 
 <template>
   <nav style="background:rgba(21,18,14,.92);backdrop-filter:saturate(140%) blur(14px);border-bottom:1px solid var(--line-soft);position:sticky;top:0;z-index:50">
-    <div style="max-width:var(--maxw);margin:0 auto;padding:0 28px;height:72px;display:flex;align-items:center;justify-content:space-between">
+    <div class="nb-row" :class="{ 'nb-row--guest': !auth.isLoggedIn }">
 
       <!-- Brand -->
       <RouterLink to="/" style="display:flex;align-items:center;gap:11px;font-family:var(--font-display);font-weight:700;font-size:20px;letter-spacing:-.02em;text-decoration:none;color:var(--text)">
@@ -60,14 +60,14 @@ onUnmounted(() => document.removeEventListener('click', handleOutsideClick, true
       </nav>
 
       <!-- Right side -->
-      <div style="display:flex;align-items:center;gap:16px">
+      <div class="nb-actions">
         <template v-if="auth.isLoggedIn">
           <AiCreditBadge />
         </template>
         <template v-else>
-          <RouterLink to="/" style="color:var(--muted);font-weight:500;font-size:15px;text-decoration:none;transition:color .15s" class="nb-link">Hjem</RouterLink>
-          <RouterLink to="/login" style="color:var(--muted);font-weight:500;font-size:15px;text-decoration:none" class="nb-link">Logg inn</RouterLink>
-          <RouterLink to="/register" class="btn btn-primary" style="font-size:14px;padding:9px 16px">Registrer</RouterLink>
+          <RouterLink to="/" style="color:var(--muted);font-weight:500;font-size:15px;text-decoration:none;transition:color .15s" class="nb-link nb-home">Hjem</RouterLink>
+          <RouterLink to="/login" style="color:var(--muted);font-weight:500;font-size:15px;text-decoration:none" class="nb-link nb-login">Logg inn</RouterLink>
+          <RouterLink to="/register" class="btn btn-primary nb-register">Registrer</RouterLink>
         </template>
 
         <RouterLink v-if="cart.itemCount > 0" to="/checkout" class="btn btn-primary" style="background:var(--gold);color:#1a0d06;box-shadow:none;font-size:14px;padding:9px 16px">
@@ -176,6 +176,27 @@ onUnmounted(() => document.removeEventListener('click', handleOutsideClick, true
 </template>
 
 <style scoped>
+.nb-row {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 0 28px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nb-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.nb-register {
+  font-size: 14px;
+  padding: 9px 16px;
+}
+
 .nb-link:hover { color: var(--text) !important; }
 
 /* Top nav pills (Lag ditt banner / Mine design) */
@@ -234,10 +255,29 @@ onUnmounted(() => document.removeEventListener('click', handleOutsideClick, true
   /* Hide the centre nav pills — the hamburger dropdown carries
      "Lag ditt banner" + "Mine design" on mobile. */
   .nb-centre { display: none !important; }
+
+  .nb-row--guest {
+    height: auto;
+    min-height: 72px;
+    padding-block: 10px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .nb-row--guest .nb-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+    gap: 10px;
+  }
+
+  .nb-login { white-space: nowrap; }
 }
 
 @media (max-width: 480px) {
-  /* Trim padding so the brand + badge + hamburger row fits 480px. */
-  nav > div { padding: 0 16px !important; gap: 10px !important; }
+  .nb-row { padding-inline: 16px; gap: 10px; }
+  /* The brand link leads home on mobile. */
+  .nb-home { display: none; }
+  .nb-register { padding-inline: 12px; }
 }
 </style>
