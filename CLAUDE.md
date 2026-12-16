@@ -164,10 +164,9 @@ drops the column + the seed row. All panel-count behaviour now lives in
 
 ## Banner builder (BANNERSH-15)
 - File uploads land under `FileStorage:BasePath` (default `/workspace/uploads`) and are served via StaticFiles at `FileStorage:PublicUrlPrefix` (default `/uploads`).
-- `IImageProcessingService` uses `SixLabors.ImageSharp` for raster ops and `PDFtoImage` for PDF→PNG (first page only, 200 DPI).
-- `PDFtoImage` v4 has int-page overloads marked obsolete — use the `Index`-based overload.
+- `IImageProcessingService` uses SkiaSharp for raster ops and PDFtoImage/PDFium for PDF→PNG (first page only, 200 DPI). PDFtoImage brings the matching SkiaSharp native assets, including the Linux NoDependencies package; upgrade the two together.
 - Dimension math lives in pure helper `BannerDimensions` (covered by unit tests in `BannerDimensionsTests`).
-- Only `SixLabors.ImageSharp` (3.1.5) is referenced — `SixLabors.ImageSharp.Drawing` is NOT, so `Fill`/`DrawText` extensions on `IImageProcessingContext` are unavailable. Use `Image<Rgba32>` constructor with a fill colour, or `Mutate(ctx => ctx.Crop(...))` for crops.
+- Run `dotnet run --project scripts/verify-image-processing -c Release` for the offline raster, eyelet-preview and PDF smoke.
 
 ## Banner wizard consolidation (BANNERSH-189)
 `AiBannerBuilderView.vue` is now a dual-mode wizard — both `/banner-builder/ai`

@@ -3,10 +3,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BannerShop.Api.Services.BannerBuilder;
 using BannerShop.Api.Services.SystemSettings;
 using Microsoft.Extensions.Options;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 
 namespace BannerShop.Api.Services.DesignRequests.OpenAi;
 
@@ -85,7 +85,7 @@ public sealed class OpenAiImageService : IAiImageService
                 "DB setting 'openai_api_key' = {DbKeyStatus}. " +
                 "Fix: enter the key via /admin/settings; no service restart is required.",
                 DescribeKey(await _settings.GetValueAsync("openai_api_key", ct)));
-            return await GeneratePlaceholderAsync(request, ct);
+            return GeneratePlaceholder(request, ct);
         }
 
         var apiKey = apiKeyOpt.Value;
@@ -208,25 +208,25 @@ public sealed class OpenAiImageService : IAiImageService
     /// <summary>
     /// Generates a solid-colour placeholder PNG when no API key is configured.
     /// </summary>
-    private async Task<AiImageResult> GeneratePlaceholderAsync(AiImageRequest request, CancellationToken ct)
+    private AiImageResult GeneratePlaceholder(AiImageRequest request, CancellationToken ct)
     {
         var size = NativeSizeFor(request.AspectRatio);
         var tempPath = Path.Combine(Path.GetTempPath(), $"placeholder_{Guid.NewGuid():N}.png");
 
         var hash = unchecked((uint)request.Prompt.GetHashCode());
-        var tint = new Rgba32(
+        var tint = new SKColor(
             (byte)(40 + (hash & 0xFF) / 2),
             (byte)(40 + ((hash >> 8) & 0xFF) / 2),
-            (byte)(60 + ((hash >> 16) & 0xFF) / 3),
-            255);
+            (byte)(60 + ((hash >> 16) & 0xFF) / 3));
 
-        using var img = new Image<Rgba32>(size.Width, size.Height, tint);
-        await img.SaveAsPngAsync(tempPath, ct);
+        using var img = new SKBitmap(size.Width, size.Height, isOpaque: true);
+        img.Erase(tint);
+        RasterImage.Save(img, tempPath, SKEncodedImageFormat.Png, 100, ct);
 
         _log.LogWarning(
             "Generated solid-colour PLACEHOLDER PNG ({Width}x{Height}, rgb={R},{G},{B}) at {Path} — " +
             "real OpenAI API was NOT called. See preceding error for the reason.",
-            size.Width, size.Height, tint.R, tint.G, tint.B, tempPath);
+            size.Width, size.Height, tint.Red, tint.Green, tint.Blue, tempPath);
 
         return new AiImageResult(tempPath, size.Width, size.Height);
     }

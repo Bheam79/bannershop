@@ -16,8 +16,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 
 var root = Directory.CreateTempSubdirectory("bannershop-312-").FullName;
 void Check(bool success, string label)
@@ -30,10 +29,16 @@ async Task Throws(Func<Task> action, int status, string label)
     try { await action(); throw new Exception("FAIL: " + label); }
     catch (UpscaleException e) { Check(e.StatusCode == status, label); }
 }
+void WriteOriginal(int width, int height, SKColor color)
+{
+    using var image = new SKBitmap(width, height);
+    image.Erase(color);
+    using var file = File.Create(root + "/original.png");
+    if (!image.Encode(file, SKEncodedImageFormat.Png, 100)) throw new IOException("Could not encode original fixture.");
+}
 try
 {
-    using (var image = new Image<Rgba32>(3, 2, new Rgba32(10, 20, 30)))
-        await image.SaveAsPngAsync(root + "/original.png");
+    WriteOriginal(3, 2, new SKColor(10, 20, 30));
     var original = await File.ReadAllBytesAsync(root + "/original.png");
     var storage = new BannerFileStorage(Options.Create(new FileStorageOptions { LocalRoot = root + "/" }));
     var images = new ImageProcessingService();
@@ -57,7 +62,7 @@ try
     fixture.Complete = true;
     fixture.BrokenDownload = true;
     try { await service.PrepareAsync("original.png", 2, "fixture-key", default); throw new Exception("Invalid PNG accepted"); }
-    catch (UnknownImageFormatException) { }
+    catch (InvalidDataException) { }
     Check(await service.GetCachedPathAsync("original.png", 2, default) is null, "Invalid download never becomes cache");
     fixture.BrokenDownload = false;
     Check(await service.PrepareAsync("original.png", 2, "fixture-key", default), "Completed queue result downloads locally");
@@ -112,8 +117,7 @@ try
     Check(authorize?.Roles == "Admin", "Prepare and download both require admin role");
 
     // Replacing a design invalidates previous derivatives even at the same path.
-    using (var replacement = new Image<Rgba32>(4, 2, new Rgba32(50, 60, 70)))
-        await replacement.SaveAsPngAsync(root + "/original.png");
+    WriteOriginal(4, 2, new SKColor(50, 60, 70));
     Check(await service.GetCachedPathAsync("original.png", 2, default) is null, "Replacement original invalidates old cache by content hash");
     fixture.Complete = false;
     fixture.Error = true;

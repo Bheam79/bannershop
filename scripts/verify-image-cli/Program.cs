@@ -16,8 +16,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using System.Text.Json;
 
 var root = Directory.CreateTempSubdirectory("bannershop-cli-check-").FullName;
@@ -97,12 +96,21 @@ if (args.Contains("native-login"))
     return;
 }
 
-using (var fixture = new Image<Rgba32>(1024, 576, new Rgba32(50, 80, 190)))
+using (var fixture = new SKBitmap(1024, 576))
 {
-    for (var x = 200; x < 800; x++) for (var y = 150; y < 450; y++) fixture[x, y] = new Rgba32(220, 140, 25);
-    await fixture.SaveAsPngAsync(root + "/fixture.png");
+    using var canvas = new SKCanvas(fixture);
+    canvas.Clear(new SKColor(50, 80, 190));
+    using var paint = new SKPaint { Color = new SKColor(220, 140, 25) };
+    canvas.DrawRect(200, 150, 600, 300, paint);
+    using var file = File.Create(root + "/fixture.png");
+    Check(fixture.Encode(file, SKEncodedImageFormat.Png, 100), "encode multicolour fixture");
 }
-using (var solid = new Image<Rgba32>(1024, 576, new Rgba32(10, 10, 10))) await solid.SaveAsPngAsync(root + "/solid.png");
+using (var solid = new SKBitmap(1024, 576))
+{
+    solid.Erase(new SKColor(10, 10, 10));
+    using var file = File.Create(root + "/solid.png");
+    Check(solid.Encode(file, SKEncodedImageFormat.Png, 100), "encode solid fixture");
+}
 foreach (var name in new[] { "codex", "grok" })
 {
     var script = "#!/usr/bin/python3\n" + $$$"""

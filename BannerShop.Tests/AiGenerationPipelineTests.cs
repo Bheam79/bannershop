@@ -9,8 +9,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using Xunit;
 
 namespace BannerShop.Tests;
@@ -112,13 +111,13 @@ public class AiGenerationPipelineTests : IDisposable
     {
         var ai = new Mock<IAiImageService>();
         ai.Setup(s => s.GenerateAsync(It.IsAny<AiImageRequest>(), It.IsAny<CancellationToken>()))
-          .Returns<AiImageRequest, CancellationToken>(async (_, ct) =>
+          .Returns<AiImageRequest, CancellationToken>((_, ct) =>
           {
               var path = Path.Combine(Path.GetTempPath(), $"airesult_{Guid.NewGuid():N}.png");
-              using var img = new Image<Rgba32>(16, 9, new Rgba32(120, 80, 200, 255));
-              await img.SaveAsPngAsync(path, ct);
+              ct.ThrowIfCancellationRequested();
+              RasterFixture.Write(path, 16, 9, new SKColor(120, 80, 200));
               _aiOutputs.Add(path);
-              return new AiImageResult(path, 16, 9);
+              return Task.FromResult(new AiImageResult(path, 16, 9));
           });
         return ai;
     }
@@ -440,13 +439,13 @@ public class AiGenerationPipelineTests : IDisposable
         var ai = MakeAiMock();
         ai.Setup(s => s.GenerateAsync(It.IsAny<AiImageRequest>(), It.IsAny<CancellationToken>()))
             .Callback<AiImageRequest, CancellationToken>((r, _) => capturedRequest = r)
-            .Returns<AiImageRequest, CancellationToken>(async (_, ct) =>
+            .Returns<AiImageRequest, CancellationToken>((_, ct) =>
             {
                 var path = Path.Combine(Path.GetTempPath(), $"airesult_{Guid.NewGuid():N}.png");
-                using var img = new Image<Rgba32>(16, 9, new Rgba32(120, 80, 200, 255));
-                await img.SaveAsPngAsync(path, ct);
+                ct.ThrowIfCancellationRequested();
+                RasterFixture.Write(path, 16, 9, new SKColor(120, 80, 200));
                 _aiOutputs.Add(path);
-                return new AiImageResult(path, 16, 9);
+                return Task.FromResult(new AiImageResult(path, 16, 9));
             });
         var refiner = new Mock<IPromptRefinementService>();
         refiner.Setup(s => s.RefineAsync(

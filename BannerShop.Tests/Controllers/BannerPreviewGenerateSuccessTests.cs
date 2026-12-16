@@ -4,8 +4,7 @@ using BannerShop.Tests.Helpers;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using Xunit;
 
 namespace BannerShop.Tests.Controllers;
@@ -171,8 +170,7 @@ public class BannerPreviewGenerateTestFactory : TestWebApplicationFactory
         var dir = Path.Combine(_root, "banner-builder", userId.ToString());
         Directory.CreateDirectory(dir);
         var abs = Path.Combine(dir, fileName);
-        using var img = new Image<Rgba32>(width, height, Color.SteelBlue);
-        img.SaveAsJpeg(abs);
+        RasterFixture.Write(abs, width, height, SKColors.SteelBlue, SKEncodedImageFormat.Jpeg);
         return $"banner-builder/{userId}/{fileName}";
     }
 

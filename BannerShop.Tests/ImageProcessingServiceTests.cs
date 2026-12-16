@@ -1,8 +1,6 @@
 using BannerShop.Api.Services.BannerBuilder;
 using FluentAssertions;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using Xunit;
 
 namespace BannerShop.Tests;
@@ -12,7 +10,7 @@ namespace BannerShop.Tests;
 /// <c>[ExcludeFromCodeCoverage]</c> ("tested via integration"), but its rotate/resize/crop math
 /// had zero direct test coverage - every consumer (<c>BannerBuilderController</c>,
 /// <c>DesignRequestService</c>, <c>AiGenerationPipeline</c>) only ever exercises a
-/// <c>Mock&lt;IImageProcessingService&gt;</c>. Exercised against real ImageSharp-generated images
+/// <c>Mock&lt;IImageProcessingService&gt;</c>. Exercised against real raster fixtures
 /// on a temp directory rather than mocked, since the whole point of the class is raster I/O.
 /// PDF rendering (<see cref="ImageProcessingService.RenderPdfFirstPageToPngAsync"/>) is out of
 /// scope - it needs a real PDFium-parseable fixture file, which isn't cheap to hand-construct.
@@ -37,8 +35,7 @@ public class ImageProcessingServiceTests : IDisposable
     private string MakeSourceImage(int width, int height, string fileName = "src.png")
     {
         var path = Path.Combine(_root, fileName);
-        using var img = new Image<Rgba32>(width, height, Color.White);
-        img.Save(path, new PngEncoder());
+        RasterFixture.Write(path, width, height, SKColors.White);
         return path;
     }
 
@@ -70,7 +67,7 @@ public class ImageProcessingServiceTests : IDisposable
         w.Should().Be(400);
         h.Should().Be(200);
         File.Exists(outPath).Should().BeTrue();
-        using var saved = await Image.LoadAsync(outPath);
+        using var saved = SKBitmap.Decode(outPath);
         saved.Width.Should().Be(400);
         saved.Height.Should().Be(200);
     }
@@ -213,7 +210,7 @@ public class ImageProcessingServiceTests : IDisposable
         var (w, h) = await _service.CenterCropAsync(src, outPath, ratioWidth: 1, ratioHeight: 1, CancellationToken.None);
 
         File.Exists(outPath).Should().BeTrue();
-        using var saved = await Image.LoadAsync(outPath);
+        using var saved = SKBitmap.Decode(outPath);
         saved.Width.Should().Be(w);
         saved.Height.Should().Be(h);
     }

@@ -4,7 +4,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BannerShop.Api.Services.BannerBuilder;
-using SixLabors.ImageSharp;
+using SkiaSharp;
 
 namespace BannerShop.Api.Services.Orders;
 
@@ -101,10 +101,11 @@ public sealed class FalOrderUpscaleService(
                 if (!download.IsSuccessStatusCode) throw ProviderError(download.StatusCode);
                 await using (var file = File.Create(temp))
                     await download.Content.CopyToAsync(file, ct);
-                // Verify a valid PNG before publishing the cache; incomplete files are never reused.
-                var info = await Image.IdentifyAsync(temp, ct);
-                if (info.Metadata.DecodedImageFormat?.Name != "PNG")
-                    throw new UpscaleException("fal.ai returnerte ikke et gyldig PNG-bilde.");
+                ct.ThrowIfCancellationRequested();
+                // Check the downloaded format before publishing the cache.
+                using (var codec = RasterImage.OpenCodec(temp))
+                    if (codec.EncodedFormat != SKEncodedImageFormat.Png)
+                        throw new UpscaleException("fal.ai returnerte ikke et gyldig PNG-bilde.");
                 File.Move(temp, output, overwrite: true);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -143,10 +144,15 @@ public sealed class FalOrderUpscaleService(
                 await images.RenderPdfFirstPageToPngAsync(inputPath, pdfPng, ct);
                 inputPath = pdfPng;
             }
-            var info = await Image.IdentifyAsync(inputPath, ct);
-            var mime = info.Metadata.DecodedImageFormat?.DefaultMimeType;
-            if (mime is not ("image/png" or "image/jpeg" or "image/webp"))
-                throw new UpscaleException("Oppskalering støtter PNG, JPEG, WebP og PDF.", 422);
+            ct.ThrowIfCancellationRequested();
+            using var codec = RasterImage.OpenCodec(inputPath);
+            var mime = codec.EncodedFormat switch
+            {
+                SKEncodedImageFormat.Png => "image/png",
+                SKEncodedImageFormat.Jpeg => "image/jpeg",
+                SKEncodedImageFormat.Webp => "image/webp",
+                _ => throw new UpscaleException("Oppskalering støtter PNG, JPEG, WebP og PDF.", 422)
+            };
             return $"data:{mime};base64,{Convert.ToBase64String(await File.ReadAllBytesAsync(inputPath, ct))}";
         }
         finally { if (File.Exists(pdfPng)) File.Delete(pdfPng); }

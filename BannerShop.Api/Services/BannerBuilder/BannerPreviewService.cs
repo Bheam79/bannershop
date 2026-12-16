@@ -4,11 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using BannerShop.Core.Enums;
 using BannerShop.Core.Helpers;
-using Microsoft.Extensions.Options;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 
 namespace BannerShop.Api.Services.BannerBuilder;
 
@@ -37,8 +33,7 @@ public sealed class BannerPreviewService
     private const int EyeletRadius = 4;
 
     // Bright red fill + 1 px black border for maximum visibility.
-    private static readonly Rgba32 EyeletFill   = new(255, 40, 40, 255);
-    private static readonly Rgba32 EyeletBorder = new(  0,  0,  0, 255);
+    private static readonly SKColor EyeletFill = new(255, 40, 40);
 
     // Validates that a GUID string is exactly 32 lowercase hex digits (our MD5 format).
     private static readonly Regex GuidPattern =
@@ -84,7 +79,7 @@ public sealed class BannerPreviewService
         if (!File.Exists(cachePath))
         {
             var sourceAbs = _storage.AbsolutePathFor(sourceStoragePath);
-            await GenerateCachedPreviewAsync(sourceAbs, cachePath, widthCm, heightCm, eyelet, ct);
+            await Task.Run(() => GenerateCachedPreview(sourceAbs, cachePath, widthCm, heightCm, eyelet, ct), ct);
         }
 
         return guid;
@@ -103,7 +98,7 @@ public sealed class BannerPreviewService
 
     // ── Private helpers ─────────────────────────────────────────────────────────
 
-    private async Task GenerateCachedPreviewAsync(
+    private void GenerateCachedPreview(
         string sourceAbsPath,
         string outputAbsPath,
         int widthCm,
@@ -121,20 +116,8 @@ public sealed class BannerPreviewService
 
         Directory.CreateDirectory(Path.GetDirectoryName(outputAbsPath)!);
 
-        using var img = await Image.LoadAsync<Rgba32>(sourceAbsPath, ct);
+        using var img = RasterImage.DecodeThumbnail(sourceAbsPath, FixedMaxPx);
 
-        // ── Resize so the longer side ≤ FixedMaxPx ──────────────────────────────
-        var (origW, origH) = (img.Width, img.Height);
-        var longer = Math.Max(origW, origH);
-        if (longer > FixedMaxPx)
-        {
-            var scale = (double)FixedMaxPx / longer;
-            img.Mutate(ctx => ctx.Resize(
-                (int)Math.Round(origW * scale),
-                (int)Math.Round(origH * scale)));
-        }
-
-        // ── Draw eyelet circles ──────────────────────────────────────────────────
         if (eyelet != EyeletOption.None && widthCm > 0 && heightCm > 0)
         {
             var positions = EyeletPositionHelper.GetPixelPositions(
@@ -144,45 +127,37 @@ public sealed class BannerPreviewService
                 DrawEyelets(img, positions);
         }
 
-        await img.SaveAsync(outputAbsPath, new JpegEncoder { Quality = 82 }, ct);
+        RasterImage.Save(img, outputAbsPath, SKEncodedImageFormat.Jpeg, 82, ct);
 
         _logger.LogDebug(
             "BannerPreviewService: generated preview {Output} ({W}×{H}px, eyelet={Eyelet}).",
             outputAbsPath, img.Width, img.Height, eyelet);
     }
 
-    /// <summary>
-    /// Draws all eyelet circles on the image in a single <c>ProcessPixelRows</c> pass.
-    /// Each eyelet is an 8 px diameter bright-red filled circle with a 1 px black border.
-    /// </summary>
-    private static void DrawEyelets(Image<Rgba32> img, IReadOnlyList<(int X, int Y)> positions)
+    // Red fill and a one-pixel black border, centered on the same artwork pixels.
+    private static void DrawEyelets(SKBitmap image, IReadOnlyList<(int X, int Y)> positions)
     {
-        const int r = EyeletRadius; // compile-time constant inside the lambda
-
-        img.ProcessPixelRows(accessor =>
+        // Thumbnails use RGBA8888. Write opaque marker pixels without re-blending the artwork.
+        const int outer = EyeletRadius + 1;
+        var pixels = image.GetPixelSpan();
+        foreach (var (cx, cy) in positions)
         {
-            foreach (var (cx, cy) in positions)
+            for (var dy = -outer; dy <= outer; dy++)
+            for (var dx = -outer; dx <= outer; dx++)
             {
-                for (int dy = -(r + 1); dy <= r + 1; dy++)
-                {
-                    int py = cy + dy;
-                    if (py < 0 || py >= accessor.Height) continue;
-
-                    var row = accessor.GetRowSpan(py);
-                    for (int dx = -(r + 1); dx <= r + 1; dx++)
-                    {
-                        int px = cx + dx;
-                        if (px < 0 || px >= row.Length) continue;
-
-                        double dist = Math.Sqrt(dx * dx + dy * dy);
-                        if (dist <= r)
-                            row[px] = EyeletFill;
-                        else if (dist <= r + 1.0)
-                            row[px] = EyeletBorder;
-                    }
-                }
+                var x = cx + dx;
+                var y = cy + dy;
+                var distanceSquared = dx * dx + dy * dy;
+                if (x < 0 || y < 0 || x >= image.Width || y >= image.Height ||
+                    distanceSquared > outer * outer) continue;
+                var color = distanceSquared <= EyeletRadius * EyeletRadius ? EyeletFill : SKColors.Black;
+                var offset = y * image.RowBytes + x * 4;
+                pixels[offset] = color.Red;
+                pixels[offset + 1] = color.Green;
+                pixels[offset + 2] = color.Blue;
+                pixels[offset + 3] = color.Alpha;
             }
-        });
+        }
     }
 
     private string GetCachePath(string guid)

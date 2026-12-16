@@ -3,8 +3,7 @@ using BannerShop.Core.Enums;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using Xunit;
 
 namespace BannerShop.Tests;
@@ -39,12 +38,11 @@ public class BannerPreviewServiceTests : IDisposable
             Directory.Delete(_root, recursive: true);
     }
 
-    private string CreateSourceImage(string relativeName, int width, int height, Rgba32? fill = null)
+    private string CreateSourceImage(string relativeName, int width, int height, SKColor? fill = null)
     {
         var abs = Path.Combine(_root, relativeName);
         Directory.CreateDirectory(Path.GetDirectoryName(abs)!);
-        using var img = new Image<Rgba32>(width, height, fill ?? new Rgba32(255, 255, 255, 255));
-        img.SaveAsPng(abs);
+        RasterFixture.Write(abs, width, height, fill ?? SKColors.White);
         return relativeName;
     }
 
@@ -156,7 +154,7 @@ public class BannerPreviewServiceTests : IDisposable
         var guid = await _service.GetPreviewGuidAsync(rel, 300, 150, EyeletOption.None);
         var path = _service.ResolvePreviewPath(guid)!;
 
-        using var output = await Image.LoadAsync<Rgba32>(path);
+        using var output = SKBitmap.Decode(path);
         output.Width.Should().Be(800);
         output.Height.Should().Be(400);
     }
@@ -169,7 +167,7 @@ public class BannerPreviewServiceTests : IDisposable
         var guid = await _service.GetPreviewGuidAsync(rel, 300, 150, EyeletOption.None);
         var path = _service.ResolvePreviewPath(guid)!;
 
-        using var output = await Image.LoadAsync<Rgba32>(path);
+        using var output = SKBitmap.Decode(path);
         output.Width.Should().Be(100);
         output.Height.Should().Be(50);
     }
@@ -179,49 +177,49 @@ public class BannerPreviewServiceTests : IDisposable
     [Fact]
     public async Task GetPreviewGuidAsync_FourCornersEyelet_DrawsRedNearCorners()
     {
-        var rel = CreateSourceImage("banner-builder/0/eyelet.png", 200, 100, new Rgba32(255, 255, 255, 255));
+        var rel = CreateSourceImage("banner-builder/0/eyelet.png", 200, 100, SKColors.White);
 
         var guid = await _service.GetPreviewGuidAsync(rel, 300, 150, EyeletOption.FourCorners);
         var path = _service.ResolvePreviewPath(guid)!;
 
-        using var output = await Image.LoadAsync<Rgba32>(path);
-        var topLeft = output[15, 15];
+        using var output = SKBitmap.Decode(path);
+        var topLeft = output.GetPixel(15, 15);
 
         // JPEG is lossy, so assert "clearly reddish and not white" rather than an exact RGB match.
-        topLeft.R.Should().BeGreaterThan(150);
-        topLeft.G.Should().BeLessThan(150);
-        topLeft.B.Should().BeLessThan(150);
+        topLeft.Red.Should().BeGreaterThan(150);
+        topLeft.Green.Should().BeLessThan(150);
+        topLeft.Blue.Should().BeLessThan(150);
     }
 
     [Fact]
     public async Task GetPreviewGuidAsync_NoneEyelet_LeavesCornersUntouched()
     {
-        var rel = CreateSourceImage("banner-builder/0/noeyelet.png", 200, 100, new Rgba32(255, 255, 255, 255));
+        var rel = CreateSourceImage("banner-builder/0/noeyelet.png", 200, 100, SKColors.White);
 
         var guid = await _service.GetPreviewGuidAsync(rel, 300, 150, EyeletOption.None);
         var path = _service.ResolvePreviewPath(guid)!;
 
-        using var output = await Image.LoadAsync<Rgba32>(path);
-        var topLeft = output[15, 15];
+        using var output = SKBitmap.Decode(path);
+        var topLeft = output.GetPixel(15, 15);
 
-        topLeft.R.Should().BeGreaterThan(240);
-        topLeft.G.Should().BeGreaterThan(240);
-        topLeft.B.Should().BeGreaterThan(240);
+        topLeft.Red.Should().BeGreaterThan(240);
+        topLeft.Green.Should().BeGreaterThan(240);
+        topLeft.Blue.Should().BeGreaterThan(240);
     }
 
     [Fact]
     public async Task GetPreviewGuidAsync_EyeletRequestedButZeroDimensions_SkipsDrawing()
     {
-        var rel = CreateSourceImage("banner-builder/0/zerodim.png", 200, 100, new Rgba32(255, 255, 255, 255));
+        var rel = CreateSourceImage("banner-builder/0/zerodim.png", 200, 100, SKColors.White);
 
         var guid = await _service.GetPreviewGuidAsync(rel, 0, 0, EyeletOption.FourCorners);
         var path = _service.ResolvePreviewPath(guid)!;
 
-        using var output = await Image.LoadAsync<Rgba32>(path);
-        var topLeft = output[15, 15];
+        using var output = SKBitmap.Decode(path);
+        var topLeft = output.GetPixel(15, 15);
 
-        topLeft.R.Should().BeGreaterThan(240);
-        topLeft.G.Should().BeGreaterThan(240);
-        topLeft.B.Should().BeGreaterThan(240);
+        topLeft.Red.Should().BeGreaterThan(240);
+        topLeft.Green.Should().BeGreaterThan(240);
+        topLeft.Blue.Should().BeGreaterThan(240);
     }
 }

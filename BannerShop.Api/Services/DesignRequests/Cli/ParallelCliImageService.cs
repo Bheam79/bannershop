@@ -1,6 +1,6 @@
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+using System.Runtime.InteropServices;
+using BannerShop.Api.Services.BannerBuilder;
+using SkiaSharp;
 
 namespace BannerShop.Api.Services.DesignRequests.Cli;
 
@@ -36,15 +36,10 @@ public sealed class ParallelCliImageService(ImageCliRuntime runtime, ILogger<Par
                 if (request.ReferenceImagePath is not null)
                 {
                     reference = Path.Combine(root, "work", "portrait.png");
-                    using var portrait = await Image.LoadAsync(request.ReferenceImagePath, token);
                     // Grok single-image edits inherit the input ratio. Pad, never stretch,
                     // the portrait to a landscape canvas before submitting it.
-                    var height = request.AspectRatio == "18:9" ? 768 : 864;
-                    portrait.Mutate(x => x.Resize(new ResizeOptions
-                    {
-                        Size = new Size(1536, height), Mode = ResizeMode.Pad, PadColor = Color.White
-                    }));
-                    await portrait.SaveAsPngAsync(reference, token);
+                    SavePaddedPortrait(request.ReferenceImagePath, reference,
+                        request.AspectRatio == "18:9" ? 768 : 864, token);
                 }
                 var instruction = ImageProviderPrompts.Instruction(provider, reference is not null);
                 var prompt = ImageProviderPrompts.Build(provider, request, reference);
@@ -84,12 +79,13 @@ public sealed class ParallelCliImageService(ImageCliRuntime runtime, ILogger<Par
                 foreach (var file in files)
                 {
                     if (new FileInfo(file).Length is <= 0 or > 40_000_000) continue;
-                    var info = await Image.IdentifyAsync(file, token);
-                    if ((long)info.Width * info.Height > 32_000_000) continue;
-                    using var image = await Image.LoadAsync<Rgba32>(file, token);
+                    token.ThrowIfCancellationRequested();
+                    using var codec = RasterImage.OpenCodec(file);
+                    if ((long)codec.Info.Width * codec.Info.Height > 32_000_000) continue;
+                    using var image = RasterImage.Decode(codec, preserveStraightAlpha: true);
                     if (!IsValidBanner(image)) continue;
                     var result = Path.Combine(Path.GetTempPath(), $"banner-{provider}-{Guid.NewGuid():N}.png");
-                    await image.SaveAsPngAsync(result, token);
+                    RasterImage.Save(image, result, SKEncodedImageFormat.Png, 100, token);
                     return new AiImageResult(result, image.Width, image.Height, provider);
                 }
                 throw new InvalidOperationException("CLI returned no valid banner image.");
@@ -104,13 +100,33 @@ public sealed class ParallelCliImageService(ImageCliRuntime runtime, ILogger<Par
         }
     }
 
-    private static bool IsValidBanner(Image<Rgba32> image)
+    private static void SavePaddedPortrait(string sourcePath, string outputPath, int height, CancellationToken ct)
+    {
+        const int width = 1536;
+        ct.ThrowIfCancellationRequested();
+        using var portrait = RasterImage.Decode(sourcePath);
+        using var padded = new SKBitmap(width, height, isOpaque: true);
+        var scale = Math.Min((double)width / portrait.Width, (double)height / portrait.Height);
+        var fittedW = Math.Max(1, (int)Math.Round(portrait.Width * scale));
+        var fittedH = Math.Max(1, (int)Math.Round(portrait.Height * scale));
+
+        using (var canvas = new SKCanvas(padded))
+        {
+            canvas.Clear(SKColors.White);
+            canvas.DrawBitmap(portrait, SKRect.Create((width - fittedW) / 2, (height - fittedH) / 2, fittedW, fittedH),
+                RasterImage.ResizeSampling);
+        }
+
+        RasterImage.Save(padded, outputPath, SKEncodedImageFormat.Png, 100, ct);
+    }
+
+    private static bool IsValidBanner(SKBitmap image)
     {
         if (image.Width < 512 || image.Height < 256 || image.Width <= image.Height) return false;
-        var first = image[0, 0];
-        for (var y = 0; y < image.Height; y++)
-            for (var x = 0; x < image.Width; x++)
-                if (image[x, y] != first) return true;
+        // RasterImage.Decode uses tightly packed RGBA8888; compare complete pixels in place.
+        var pixels = MemoryMarshal.Cast<byte, uint>(image.GetPixelSpan());
+        foreach (var pixel in pixels)
+            if (pixel != pixels[0]) return true;
         return false;
     }
 }

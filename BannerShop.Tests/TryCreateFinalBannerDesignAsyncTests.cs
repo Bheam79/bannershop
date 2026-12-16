@@ -11,9 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using Xunit;
 
 namespace BannerShop.Tests;
@@ -66,8 +64,7 @@ public class TryCreateFinalBannerDesignAsyncTests : IDisposable
         var relPath = $"design-final/{fileName}";
         var abs = _storage.AbsolutePathFor(relPath);
         Directory.CreateDirectory(Path.GetDirectoryName(abs)!);
-        using var img = new Image<Rgba32>(widthPx, heightPx, Color.White);
-        img.Save(abs, new PngEncoder());
+        RasterFixture.Write(abs, widthPx, heightPx, SKColors.White);
         return relPath;
     }
 
