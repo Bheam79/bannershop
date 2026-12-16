@@ -330,7 +330,8 @@ avoid hammering the Bring API.
 
 ## Transactional Email (SMTP)
 
-Order-confirmation and shipment-dispatched emails are sent through `IEmailService`.
+Customer order confirmations, shipment notices, and admin new-order alerts
+are sent through `IEmailService`.
 
 - Configure delivery via `Email__SmtpHost`, `Email__SmtpPort` (default `587`),
   `Email__SmtpUser`, `Email__SmtpPass` and `Email__From`.
@@ -346,6 +347,20 @@ Order-confirmation and shipment-dispatched emails are sent through `IEmailServic
 - Email failures inside `OrderService` (Stripe webhook → `MarkPaidAsync`,
   admin → `SetShippingAsync`) are caught and logged; they never propagate
   back to the caller so webhook retries / admin requests are unaffected.
+
+### Admin new-order emails
+
+When a banner order first moves to `Paid`, BannerShop emails each current
+Admin at their profile address with the subject `Ny ordre – BannerShop #<order ID>`.
+Unpaid orders and AI credit packs do not trigger the alert. There are no
+scheduled follow-up reminders or automatic retries for failed sends.
+
+The default `make up` configuration leaves SMTP off. To check a specific order,
+look for its subject in `make logs` or in recent entries using
+`journalctl --user -u bannershop --since "24 hours ago"`. `Email sent` means the
+SMTP server accepted the message (not necessarily that it reached the inbox).
+`NullEmailService: suppressed email` means SMTP was not configured. For a
+failed send, look for `Admin email failed for order` and the order ID.
 
 ## Orders, Payments & Production
 
